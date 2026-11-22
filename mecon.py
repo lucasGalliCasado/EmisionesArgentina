@@ -14,7 +14,7 @@ CLAVES_LICITACION = ["llamado a licitacion", "resultado de la licitacion", "conv
                      "canje", "segunda vuelta"]
 
 
-def _parsear(html):
+def _parsear(html) -> list[dict]:
     filas = []
     for a in BeautifulSoup(html, "html.parser").select("a.panel"):
         url = urljoin(SITIO, a["href"])
@@ -26,7 +26,7 @@ def _parsear(html):
     return filas
 
 
-def noticias(fuente="finanzas", paginas=1, desde=None):
+def noticias(fuente="finanzas", paginas=1, desde=None) -> pd.DataFrame:
     """Noticias del Ministerio, de la más nueva a la más vieja (16 por página).
     fuente: 'finanzas' (Secretaría de Finanzas) o 'economia' (todo el Ministerio).
     desde: fecha mínima ('YYYY-MM-DD'); corta la descarga al llegar a noticias más viejas."""
@@ -47,7 +47,7 @@ def noticias(fuente="finanzas", paginas=1, desde=None):
     return df.reset_index(drop=True)
 
 
-def es_licitacion(titulo):
+def es_licitacion(titulo) -> bool:
     """True si el título habla de un llamado, resultado, conversión o canje."""
     t = unicodedata.normalize("NFKD", titulo).encode("ascii", "ignore").decode().lower()
     return any(c in t for c in CLAVES_LICITACION)

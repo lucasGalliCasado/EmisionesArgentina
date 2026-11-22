@@ -12,7 +12,7 @@ BASE = "https://mercado.rava.com/api/prices/historico/ind"
 SIMBOLOS = {"dolar_mep": "DOLAR MEP", "dolar_ccl": "DOLAR CCL", "riesgo_pais": "RIESGO PAIS"}
 
 
-def serie(nombre, desde=None, hasta=None):
+def serie(nombre, desde=None, hasta=None) -> pd.DataFrame:
     """Serie diaria de Rava (no oficial). Sin 'desde', trae el último año."""
     hasta = a_fecha(hasta) or date.today()
     desde = a_fecha(desde) or hasta - timedelta(days=365)

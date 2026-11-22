@@ -14,7 +14,7 @@ LICITACIONES = "https://api.marketdata.mae.com.ar/api/mercado/licitaciones"
 ZONA = "America/Argentina/Buenos_Aires"
 
 
-def volumen_forex(desde=None, hasta=None, segmento="NoValue"):
+def volumen_forex(desde=None, hasta=None, segmento="NoValue") -> pd.DataFrame:
     """Volumen operado en Forex por día (A3, no oficial). segmento='M' para el MULC.
 
     Las variables desde y hasta son variables string de la forma 'YYYY-MM-DD'.s
@@ -35,14 +35,14 @@ def volumen_forex(desde=None, hasta=None, segmento="NoValue"):
     return a_serie(df, desde, hasta)
 
 
-def bna_spot():
+def bna_spot() -> dict:
     """Último spot del BNA según el CEM de Matbarofex (no oficial). Devuelve {'fecha', 'valor'}."""
     d = get_json(CEM, {"spot": "BNA", "pageSize": 1, "sort": "dateTime", "sortDir": "DESC",
                        "market": "ROFX"})["data"][0]
     return {"fecha": d["dateTime"][:10], "valor": d["price"]}
 
 
-def bna_historico(desde=None, hasta=None):
+def bna_historico(desde=None, hasta=None) -> pd.DataFrame:
     """Serie diaria del spot del BNA (CEM, no oficial), en ARS por USD. Sin 'desde', trae el último año."""
     hasta = a_fecha(hasta) or date.today()
     desde = a_fecha(desde) or hasta - timedelta(days=365)
@@ -54,7 +54,7 @@ def bna_historico(desde=None, hasta=None):
     return a_serie(df.rename(columns={"dateTime": "fecha", "price": "valor"}), desde, hasta)
 
 
-def licitaciones():
+def licitaciones() -> pd.DataFrame:
     """Calendario de próximas licitaciones y colocaciones (A3, no oficial).
 
     Es un calendario de eventos futuros: no trae montos, precios ni resultados.

@@ -5,6 +5,8 @@ Fuentes (todas NO oficiales para scraping: pueden cambiar sin aviso). Nada se gu
   2. Noticias de resultados de licitación y de conversión (Secretaría de Finanzas): lo posterior al corte del Excel,
      y el 'VNO Total en Circulación' publicado, que sirve de control.
 
+Todo se lleva a un libro de movimientos (`movimientos()`): una fila por alta, baja o licitación, con su fecha de
+liquidación. La circulación de un instrumento a una fecha es la suma de los movimientos hasta esa fecha:
 circulacion = emitido + otras operaciones - dado de baja en canjes + cambios posteriores al corte del Excel.
 Es exacta solo para instrumentos que amortizan íntegramente al vencimiento (columna `amortiza_al_vencimiento`).
 Los canjes posteriores al corte que no vengan en una noticia de conversión no se pueden incorporar."""
@@ -14,6 +16,7 @@ import warnings
 import zipfile
 from datetime import date
 from io import BytesIO, StringIO
+from typing import Any
 from urllib.parse import urljoin
 import pandas as pd
 from bs4 import BeautifulSoup
@@ -29,8 +32,19 @@ INDICE = "https://www.argentina.gob.ar/economia/finanzas/deudapublica/colocacion
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
          "septiembre", "octubre", "noviembre", "diciembre"]
 
-# Ticker entre paréntesis seguido de un guion: '(S29E7 - ...' o '(S29E7 – ...' (guion largo)
-TICKER = re.compile(r"\(([A-Z0-9]{4,6})\s*[-–]")
+# Ticker entre paréntesis seguido de un guion: '(S29E7 - ...' o '(S29E7 – ...' (guion largo).
+# En las conversiones puede venir detrás de la opción: '(OPCION 1 - TZV28 – reapertura)'
+TICKER = re.compile(r"\(\s*(?:OPCI[OÓ]N\s*\d+\s*[-–]\s*)?([A-Z0-9]{4,6})\s*[-–]")
+
+# Ticker suelto dentro de un texto (4 a 6 caracteres con al menos una letra y un número):
+# 'VNO a Rescatar del TZV26', 'VNO DEL TZX26 A INTEGRAR', '... suscriptos con LELINK D30O6'
+TICKER_SUELTO = re.compile(r"\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{4,6}\b")
+
+# circulacion_por_ticker no devuelve los instrumentos que vencieron antes de esta fecha (salvo vencimiento_desde=None)
+VENCIMIENTO_MINIMO = date(2025, 1, 1)
+
+# Columnas del libro de movimientos (ver `movimientos`)
+COLS_MOV = ["fecha_liquidacion", "clave", "ticker", "concepto", "delta_mm", "fuente", "url"]
 
 # Fecha de vencimiento escrita en texto: 'VENCIMIENTO 29 DE ENERO DE 2027'
 VENCIMIENTO = re.compile(r"VENCIMIENTO (\d{1,2}) DE (\w+) DE (\d{4})", re.I)
@@ -47,7 +61,7 @@ HOJAS = {"bonos": "colocacion", "letras": "colocacion", "letrasisp": "isp", "can
          "canje": "colocacion"}
 
 
-def _norm(texto):
+def _norm(texto) -> str:
     """Minúsculas, sin acentos y con los espacios colapsados ('Instrumento  a dar de baja' -> '... a dar ...')."""
     # Separamos cada letra de su acento ('á' -> 'a' + '´')
     t = unicodedata.normalize("NFKD", str(texto))
@@ -62,8 +76,43 @@ def _norm(texto):
     return t.strip().lower()
 
 
-def a_numero(texto):
-    """'$ 4.976.326' -> 4976326.0 · '1.041,92' -> 1041.92 · '27,47%' -> 0.2747 · '-' -> nan"""
+def _anio4(anio) -> int:
+    """Año con 4 dígitos: '27' -> 2027, '2027' -> 2027 (los Excel y los nombres mezclan los dos formatos)."""
+    anio = int(anio)
+    if anio < 100:
+        anio = anio + 2000
+    return anio
+
+
+def buscar_columna(encabezados, clave) -> int | None:
+    """Índice de la primera columna cuyo encabezado (normalizado con _norm) contiene 'clave', o None si no hay.
+    Sirve tanto para los bloques del Excel como para las tablas de las noticias."""
+    for j, encabezado in enumerate(encabezados):
+        if clave in _norm(encabezado):
+            return j
+    return None
+
+
+def valor(fila, j) -> Any:
+    """Contenido de la posición j de una fila (Series), o None si la columna no existe (j es None)."""
+    if j is None:
+        return None
+    return fila.iloc[j]
+
+
+def _concat(partes, columnas=None) -> pd.DataFrame:
+    """Junta los DataFrames no vacíos; si no queda ninguno devuelve uno vacío (con esas columnas)."""
+    partes = [p for p in partes if not p.empty]
+    if partes:
+        return pd.concat(partes, ignore_index=True)
+    return pd.DataFrame(columns=columnas)
+
+
+def a_numero(texto) -> float:
+    """'$ 4.976.326' -> 4976326.0 · '1.041,92' -> 1041.92 · '27,47%' -> 0.2747 · '-' o None -> nan"""
+    if texto is None:
+        return float("nan")
+
     # Sacamos las notas al pie: (*) (**)
     t = re.sub(r"\(\*+\)", "", str(texto))
 
@@ -90,7 +139,7 @@ def a_numero(texto):
 
 # ---------------------------------------------------------------- noticias (resultados y conversiones)
 
-def _tablas(html):
+def _tablas(html) -> list[pd.DataFrame]:
     """Tablas de la noticia (solo las del <article>). Lista vacía si no hay."""
     # Hacemos la sopa y buscamos el <article>, que es donde está el cuerpo de la noticia
     soup = BeautifulSoup(html, "html.parser")
@@ -109,158 +158,150 @@ def _tablas(html):
         return []
 
 
-def columna_que_contiene(columnas, clave):
-    """columnas: dict {encabezado normalizado: encabezado original}.
-    Devuelve el encabezado original de la primera columna cuyo nombre normalizado contiene 'clave' (o None)."""
-    for normalizado, original in columnas.items():
-        if clave in normalizado:
-            return original
-    return None
+def _vencimiento_en_texto(descripcion) -> date | None:
+    """'... VENCIMIENTO 29 DE ENERO DE 2027 ...' -> date(2027, 1, 29), o None si no está."""
+    v = VENCIMIENTO.search(descripcion)
+    if not v or v[2].lower() not in MESES:
+        return None
+    return date(int(v[3]), MESES.index(v[2].lower()) + 1, int(v[1]))
 
 
-def numero_o_nan(fila, columna):
-    """El valor de la fila en esa columna pasado a número, o nan si la tabla no tiene esa columna."""
-    if columna:
-        return a_numero(fila[columna])
-    return float("nan")
-
-
-def parsear_resultado(html, fecha, url):
-    """Todas las filas de las tablas de una noticia 'Resultado de la licitación'."""
+def parsear_resultado(html, fecha, url) -> pd.DataFrame:
+    """Filas de las tablas de licitación de una noticia: las que tienen columna 'VNO Total en Circulación'.
+    Las demás tablas (resumen, conversiones, precios) se ignoran, así que sirve también para noticias mixtas
+    ('Resultado de la licitación por efectivo ... y de la conversión de TZX26')."""
     # Lista donde vamos juntando un diccionario por cada instrumento licitado
     filas = []
 
-    # La tabla 0 es el resumen de la licitación: la descartamos
-    tablas = _tablas(html)[1:]
+    for tabla in _tablas(html):
+        cols = list(tabla.columns)
 
-    for tabla in tablas:
-
-        # Diccionario {encabezado normalizado: encabezado original} para buscar columnas por texto
-        cols = {}
-        for c in tabla.columns:
-            cols[_norm(c)] = c
-
-        # Sin columna de circulación no nos sirve (pasa en conversiones y comunicados de precio)
-        circ = columna_que_contiene(cols, "circulacion")
-        if circ is None:
-            warnings.warn(f"{url}: tabla sin columna de circulación, se saltea")
+        # Sin columna de circulación no es una tabla de licitación
+        c_circ = buscar_columna(cols, "circulacion")
+        if c_circ is None:
             continue
 
         # Posición de cada dato que buscamos (None si la tabla no lo tiene)
-        c_ofertado = columna_que_contiene(cols, "vno ofertado")
-        c_adjudicado = columna_que_contiene(cols, "vno adjudicado")
-        c_efectivo = columna_que_contiene(cols, "valor efectivo")
-        c_precio = columna_que_contiene(cols, "precio de corte")
-        c_tirea = columna_que_contiene(cols, "tirea")
+        c_ofertado = buscar_columna(cols, "vno ofertado")
+        c_adjudicado = buscar_columna(cols, "vno adjudicado")
+        c_efectivo = buscar_columna(cols, "valor efectivo")
+        c_precio = buscar_columna(cols, "precio de corte")
+        c_tirea = buscar_columna(cols, "tirea")
 
-        # La primera columna tiene la descripción; su encabezado es el nombre del grupo (ej. 'LECAPs')
-        desc = tabla.columns[0]
-
-        # Recorremos las filas de la tabla
         for _, r in tabla.iterrows():
-            descripcion = str(r[desc])
+            # La primera columna tiene la descripción; su encabezado es el nombre del grupo (ej. 'LECAPs')
+            descripcion = str(r.iloc[0])
 
             # Si la descripción no tiene ticker no es un instrumento (subtítulos, totales, etc.)
             ticker = TICKER.search(descripcion)
             if not ticker:
                 continue
 
-            # Vencimiento: lo sacamos del texto 'VENCIMIENTO dd DE mes DE aaaa' si está
-            v = VENCIMIENTO.search(descripcion)
-            if v:
-                dia = int(v[1])
-                mes = MESES.index(v[2].lower()) + 1
-                anio = int(v[3])
-                vencimiento = pd.Timestamp(anio, mes, dia).date()
-            else:
-                vencimiento = None
-
             # Moneda: si la circulación viene en 'USD ...' es dólar; si no, pesos
-            if str(r[circ]).strip().startswith("USD"):
+            circulacion = valor(r, c_circ)
+            if str(circulacion).strip().startswith("USD"):
                 moneda = "USD"
             else:
                 moneda = "ARS"
 
-            # Armamos la fila del instrumento y la agregamos a la lista
-            fila = {
+            filas.append({
                 "ticker": ticker[1],
-                "descripcion": r[desc],
-                "grupo": desc,
+                "descripcion": descripcion,
+                "grupo": cols[0],
                 "fecha": fecha,
-                "vencimiento": vencimiento,
+                "vencimiento": _vencimiento_en_texto(descripcion),
                 "moneda": moneda,
-                "vno_ofertado": numero_o_nan(r, c_ofertado),
-                "vno_adjudicado": numero_o_nan(r, c_adjudicado),
-                "ve_adjudicado": numero_o_nan(r, c_efectivo),
-                "precio_corte": numero_o_nan(r, c_precio),
-                "tirea": numero_o_nan(r, c_tirea),
-                "vn_circulacion": a_numero(r[circ]),
+                "vno_ofertado": a_numero(valor(r, c_ofertado)),
+                "vno_adjudicado": a_numero(valor(r, c_adjudicado)),
+                "ve_adjudicado": a_numero(valor(r, c_efectivo)),
+                "precio_corte": a_numero(valor(r, c_precio)),
+                "tirea": a_numero(valor(r, c_tirea)),
+                "vn_circulacion": a_numero(circulacion),
                 "url": url,
-            }
-            filas.append(fila)
+            })
 
     # Una fila por instrumento licitado
     return pd.DataFrame(filas)
 
 
-def parsear_conversion(html, fecha, url):
-    """Noticia de conversión (ej. LELINK D30O6): el ticker rescatado pierde el 'VNO RESCATADO TOTAL'
-    y cada instrumento nuevo suma su 'VNO Adjudicado'. Devuelve ticker, delta_mm, fecha, url."""
+def parsear_conversion(html, fecha, url) -> pd.DataFrame:
+    """Tablas de conversión de una noticia (sola o mezclada con una licitación por efectivo).
+    Devuelve ticker, delta_mm, fecha, url: cada instrumento nuevo suma su 'VNO Adjudicado' y el convertido resta lo rescatado.
+
+    Una tabla es de conversión si tiene 'VNO Adjudicado' y no tiene 'VNO Total en Circulación'. Formatos vistos:
+      - la columna de rescate se llama 'VNO a ser rescatado de la LELINK D30N6', 'VNO a Rescatar del TZV26'
+        o 'VNO DEL TZX26 A INTEGRAR POR LOS OFERENTES': de ahí sale el ticker convertido
+        (si no, del encabezado de la primera columna: 'CONVERSIÓN TZX26 - ...', '... suscriptos con LELINK D30S6');
+      - lo rescatado viene en una fila 'VNO RESCATADO TOTAL' (D30O6) o solo fila por fila (D31G6, D30N6):
+        si hay total se usa ese, si no se suman las filas."""
     # Lista donde vamos juntando un diccionario por cada cambio de circulación
     filas = []
 
     for tabla in _tablas(html):
+        cols = list(tabla.columns)
 
-        # Diccionario {encabezado normalizado: encabezado original} para buscar columnas por texto
-        cols = {}
-        for c in tabla.columns:
-            cols[_norm(c)] = c
-
-        # Columna con lo rescatado (del instrumento viejo) y con lo adjudicado (de los nuevos)
-        resc = columna_que_contiene(cols, "rescatado")
-        adj = columna_que_contiene(cols, "adjudicado")
-
-        # El ticker del instrumento rescatado está al final del encabezado de la columna 'rescatado'
-        if resc:
-            encabezado = re.sub(r"\(\*+\)", "", str(resc)).strip()
-            viejo = re.search(r"([A-Z0-9]{4,6})$", encabezado)
-        else:
-            viejo = None
-
-        # Si falta alguna de las dos cosas, esta tabla no es la de la conversión
-        if adj is None or viejo is None:
+        # Las tablas de licitación (con circulación) las lee parsear_resultado
+        c_adj = buscar_columna(cols, "adjudicado")
+        if c_adj is None or buscar_columna(cols, "circulacion") is not None:
             continue
 
-        # El rescate viene de dos formas: una fila 'VNO RESCATADO TOTAL' (ej. D30O6) o solo el monto
-        # en la fila de cada instrumento nuevo, sin total (ej. D31G6, D30N6). Si hay total usamos ese;
-        # si no, sumamos lo rescatado fila por fila.
+        # Columna con lo rescatado del instrumento convertido
+        c_resc = buscar_columna(cols, "rescat")
+        if c_resc is None:
+            c_resc = buscar_columna(cols, "a integrar")
+
+        # Ticker del instrumento convertido: en el encabezado de la columna de rescate o en el de la primera columna
+        candidatos = []
+        if c_resc is not None:
+            candidatos = TICKER_SUELTO.findall(str(cols[c_resc]))
+        if not candidatos:
+            candidatos = TICKER_SUELTO.findall(str(cols[0]))
+        if not candidatos:
+            warnings.warn(f"{url}: tabla con 'VNO Adjudicado' sin columna de circulación ni ticker convertido "
+                          f"(¿encabezado mal armado?), se saltea: {str(cols[0])[:60]!r}")
+            continue
+        viejo = candidatos[-1]
+
+        # Si hay fila de total usamos ese número; si no, sumamos lo rescatado fila por fila
         total = None
         suma_filas = 0.0
 
-        # Recorremos las filas de la tabla
         for _, r in tabla.iterrows():
             desc = str(r.iloc[0])
-            nuevo = TICKER.search(desc)
 
             if "RESCATADO TOTAL" in desc.upper():
-                total = a_numero(r[resc])
-            elif nuevo:
-                # Instrumento nuevo: suma lo adjudicado
-                filas.append({"ticker": nuevo[1], "delta_mm": a_numero(r[adj]), "fecha": fecha, "url": url})
-                rescatado = a_numero(r[resc])
-                if pd.notna(rescatado):
-                    suma_filas += rescatado
+                total = a_numero(valor(r, c_resc))
+                continue
 
-        # El instrumento viejo pierde lo rescatado
-        if total is None:
-            total = suma_filas
-        filas.append({"ticker": viejo[1], "delta_mm": -total, "fecha": fecha, "url": url})
+            # Sin VNO adjudicado no es un instrumento (filas vacías, subtítulos)
+            adjudicado = a_numero(r.iloc[c_adj])
+            if pd.isna(adjudicado):
+                continue
+
+            rescatado = a_numero(valor(r, c_resc))
+            if pd.notna(rescatado):
+                suma_filas += rescatado
+
+            # Instrumento nuevo: suma lo adjudicado
+            nuevo = TICKER.search(desc)
+            if nuevo:
+                filas.append({"ticker": nuevo[1], "delta_mm": adjudicado, "fecha": fecha, "url": url})
+            else:
+                warnings.warn(f"{url}: instrumento nuevo sin ticker en la noticia, no se suma su alta: {desc[:100]!r}")
+
+        # El instrumento convertido pierde lo rescatado
+        if c_resc is None:
+            warnings.warn(f"{url}: la conversión de {viejo} no informa lo rescatado: no se le descuenta nada")
+        else:
+            if total is None:
+                total = suma_filas
+            filas.append({"ticker": viejo, "delta_mm": -total, "fecha": fecha, "url": url})
 
     # Una fila por cambio (con las columnas aunque no haya ninguno)
     return pd.DataFrame(filas, columns=["ticker", "delta_mm", "fecha", "url"])
 
 
-def liquidacion(fecha):
+def liquidacion(fecha) -> date:
     """Licitación + 2 días hábiles (solo fines de semana; ignora feriados)."""
     # Arrancamos en la fecha de la licitación, sin zona horaria
     d = pd.Timestamp(fecha).tz_localize(None)
@@ -277,111 +318,81 @@ def liquidacion(fecha):
 
 
 def es_titulo_de_resultado(titulo) -> bool:
-    """True si el título de la noticia empieza con 'Resultado' (licitaciones y conversiones)."""
+    """True si el título de la noticia empieza con 'Resultado' (licitaciones, conversiones y mixtas)."""
     return _norm(titulo).startswith("resultado")
 
 
-def es_titulo_de_licitacion(titulo) -> bool:
-    """True si es un 'Resultado ...' que no es de una conversión."""
-    return _norm(titulo).startswith("resultado") and "conversion" not in _norm(titulo)
-
-
-def _noticias_posteriores(corte):
-    """Resultados y conversiones publicados desde unos días antes del corte, de la más nueva a la más vieja.
-    Devuelve (cambios, ultimo): cambios de circulación con liquidación posterior al corte y el último
-    'VNO Total en Circulación' publicado por ticker (control)."""
-    # Buscamos desde 10 días antes del corte, para no perder licitaciones que liquidan después del corte
-    desde = (pd.Timestamp(corte) - pd.Timedelta(days=10)).date()
-    lista = mecon.noticias("finanzas", paginas=10, desde=desde)
-
-    # Nos quedamos solo con las noticias de resultados
+def eventos_noticias(desde=None, paginas=10) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Lee las noticias 'Resultado ...' de Finanzas (de la más nueva a la más vieja) y devuelve (licitaciones, conversiones):
+      - licitaciones: una fila por ticker y licitación (salida de parsear_resultado);
+      - conversiones: ticker, delta_mm, fecha, url (salida de parsear_conversion).
+    Cada noticia pasa por los dos parsers y cada uno toma sus tablas: una noticia mixta aporta a los dos."""
+    lista = mecon.noticias("finanzas", paginas=paginas, desde=desde)
     lista = lista[lista["titulo"].map(es_titulo_de_resultado)]
 
-    # cambios: DataFrames con los cambios de circulación · ultimos: DataFrames con lo informado en cada licitación
-    cambios = []
-    ultimos = []
-
-    for fecha, titulo, url in zip(lista["fecha"], lista["titulo"], lista["url"]):
+    licitaciones = []
+    conversiones = []
+    for fecha, url in zip(lista["fecha"], lista["url"]):
         html = get_html(url)
+        licitaciones.append(parsear_resultado(html, fecha, url))
+        conversiones.append(parsear_conversion(html, fecha, url))
 
-        if "conversion" in _norm(titulo):
-            # Conversión: ya viene con ticker y delta_mm
-            c = parsear_conversion(html, fecha, url)
-        else:
-            # Licitación: guardamos todo para el control y el delta es el VNO adjudicado
-            r = parsear_resultado(html, fecha, url)
-            ultimos.append(r)
-            if not r.empty:
-                c = r.rename(columns={"vno_adjudicado": "delta_mm"})
-                c = c[["ticker", "delta_mm", "fecha", "url"]]
-            else:
-                c = r
+    return _concat(licitaciones), _concat(conversiones, ["ticker", "delta_mm", "fecha", "url"])
 
-        # Solo cuenta si liquida después del corte (si no, ya está en el Excel)
-        if not c.empty and liquidacion(fecha) > corte:
-            cambios.append(c)
 
-    # Juntamos todos los cambios en un único DataFrame
-    if cambios:
-        cambios = pd.concat(cambios, ignore_index=True)
+def historial_licitaciones(desde=None, paginas=10) -> pd.DataFrame:
+    """Todas las filas de las noticias de resultados de licitación (una por ticker y licitación), incluidas las
+    licitaciones por efectivo que vienen en la misma noticia que una conversión. Útil para precios de corte, TIREA, etc."""
+    return eventos_noticias(desde, paginas)[0]
+
+
+def movimientos_noticias(corte) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Movimientos de las noticias que liquidan después del corte del Excel (lo anterior ya está en el Excel), con las
+    columnas de COLS_MOV, y el último 'VNO Total en Circulación' publicado por ticker (control)."""
+    # Buscamos desde 10 días antes del corte, para no perder licitaciones que liquidan después del corte
+    desde = (pd.Timestamp(corte) - pd.Timedelta(days=10)).date()
+    lic, conv = eventos_noticias(desde)
+
+    # Una fila por movimiento: las licitaciones suman lo adjudicado; las conversiones ya traen el signo
+    partes = []
+    if not lic.empty:
+        partes.append(pd.DataFrame({"fecha": lic["fecha"], "ticker": lic["ticker"], "concepto": "licitacion",
+                                    "delta_mm": lic["vno_adjudicado"], "url": lic["url"]}))
+    if not conv.empty:
+        partes.append(pd.DataFrame({"fecha": conv["fecha"], "ticker": conv["ticker"], "concepto": "conversion",
+                                    "delta_mm": conv["delta_mm"], "url": conv["url"]}))
+    mov = _concat(partes, ["fecha", "ticker", "concepto", "delta_mm", "url"])
+
+    if mov.empty:
+        mov = pd.DataFrame(columns=COLS_MOV)
     else:
-        cambios = pd.DataFrame(columns=["ticker", "delta_mm"])
+        # Solo cuenta lo que liquida después del corte
+        mov["fecha_liquidacion"] = pd.to_datetime(mov["fecha"].map(liquidacion))
+        mov = mov[mov["fecha_liquidacion"] > pd.Timestamp(corte)]
+        mov = mov.assign(clave=mov["ticker"], fuente="noticia")[COLS_MOV]
+    mov["delta_mm"] = mov["delta_mm"].astype(float)
 
-    # Juntamos lo informado en las licitaciones (sacando las que no tenían filas)
-    if ultimos:
-        no_vacios = []
-        for u in ultimos:
-            if not u.empty:
-                no_vacios.append(u)
-        ultimo = pd.concat(no_vacios, ignore_index=True)
+    # Lo último informado por ticker: las noticias vienen de la más nueva a la más vieja
+    if lic.empty:
+        ultimo = pd.DataFrame(columns=["ticker", "circulacion_informada_mm", "fecha_informada"])
     else:
-        ultimo = pd.DataFrame()
-
-    if not ultimo.empty:
-        # Las noticias vienen de la más nueva a la más vieja: la primera aparición de cada ticker es la última informada
-        ultimo = ultimo.drop_duplicates("ticker", keep="first")
-        ultimo = ultimo[["ticker", "vn_circulacion", "fecha"]]
+        ultimo = lic.drop_duplicates("ticker", keep="first")[["ticker", "vn_circulacion", "fecha"]]
         ultimo = ultimo.rename(columns={"vn_circulacion": "circulacion_informada_mm", "fecha": "fecha_informada"})
 
-    return cambios, ultimo
-
-
-def historial_licitaciones(desde=None, paginas=10):
-    """Todas las filas de las noticias 'Resultado de la licitación' (una por ticker y licitación).
-    Las conversiones no traen columna de circulación y se saltean. Útil para precios de corte, TIREA, etc."""
-    # Traemos las noticias de Finanzas y nos quedamos con los resultados que no son conversiones
-    lista = mecon.noticias("finanzas", paginas=paginas, desde=desde)
-    lista = lista[lista["titulo"].map(es_titulo_de_licitacion)]
-
-    # Leemos cada noticia y guardamos las que tienen filas
-    partes = []
-    for f, u in zip(lista["fecha"], lista["url"]):
-        parte = parsear_resultado(get_html(u), f, u)
-        if not parte.empty:
-            partes.append(parte)
-
-    # Una fila por ticker y licitación (vacío si no hubo ninguna)
-    if partes:
-        return pd.concat(partes, ignore_index=True)
-    return pd.DataFrame()
+    return mov.reset_index(drop=True), ultimo
 
 
 # ---------------------------------------------------------------- Excel de colocaciones (en memoria)
 
-def fecha_archivo(nombre):
+def fecha_archivo(nombre) -> tuple[int, int, int]:
     """Nombre del archivo ('...coloc_31-10-2026.xlsx') -> tupla (año, mes, día)."""
     # Buscamos la fecha dd-mm-aaaa (o dd_mm_aa) en el nombre
     d, m, a = FECHA_ARCHIVO.search(nombre).groups()
 
-    # Si el año viene con dos dígitos le sumamos 2000
-    a = int(a)
-    if a < 100:
-        a = a + 2000
-
-    return (a, int(m), int(d))
+    return (_anio4(a), int(m), int(d))
 
 
-def ultimo_por_anio(urls:list) -> dict:
+def ultimo_por_anio(urls:list) -> dict[int, str]:
     """
     urls: list[<str>] con los urls de los excels de las colocaciones del tesoro (ver 1era parte de coloaciones).
     output: dict con los años con colocaciones activas como keys y el último url disponible de ese año como value.
@@ -406,7 +417,7 @@ def ultimo_por_anio(urls:list) -> dict:
     return dict(sorted(elegidos.items()))
 
 
-def _fecha(x):
+def _fecha(x) -> date | None:
     """Serial de Excel, datetime o texto con 'dd-mm-aaaa' (se toma la última) -> date."""
     # Caso texto: buscamos todas las fechas dd-mm-aaaa y nos quedamos con la última
     if isinstance(x, str):
@@ -414,12 +425,8 @@ def _fecha(x):
         # Recorremos de la última a la primera y devolvemos la última que sea una fecha real:
         # ahora que se aceptan más formatos ('31/4/2027', '3/31/2023') puede aparecer una combinación imposible
         for dia, mes, anio in reversed(fechas):
-            # Si el año viene con dos dígitos le sumamos 2000
-            anio = int(anio)
-            if anio < 100:
-                anio = anio + 2000
             try:
-                return date(anio, int(mes), int(dia))
+                return date(_anio4(anio), int(mes), int(dia))
             except ValueError:                       # mes > 12, o día que no existe en ese mes
                 continue
         if fechas:
@@ -444,22 +451,7 @@ def es_encabezado(celda) -> bool:
     return texto.startswith("nombre del instrumento") or texto == "instrumento"
 
 
-def buscar_columna(encabezados, clave):
-    """Devuelve el índice de la primera columna cuyo encabezado contiene 'clave' (o None si no hay)."""
-    for j in range(len(encabezados)):
-        if clave in encabezados[j]:
-            return j
-    return None
-
-
-def valor_celda(hoja_cruda, fila, columna):
-    """Devuelve el contenido de la celda, o None si la columna no existe en este bloque."""
-    if columna is None:
-        return None
-    return hoja_cruda.iat[fila, columna]
-
-
-def clave_nombre(nombre):
+def clave_nombre(nombre) -> str | None:
     """Nombre de un instrumento -> clave canónica para reconocer que dos textos son el mismo instrumento.
     Ignora mayúsculas, tildes, espacios de más, la marca de reapertura '( R )', los '***' y el formato de la fecha:
     'LECER/$/CER/16-6-2023' y 'LECER /$/CER/16-06-2023 ( R )' dan la misma clave. None si no es texto."""
@@ -473,7 +465,7 @@ def clave_nombre(nombre):
     return re.sub(r"\s+", " ", t).strip().upper()
 
 
-def ticker_de(nombre, ley=None, anio_archivo=None):
+def ticker_de(nombre, ley=None, anio_archivo=None) -> str | None:
     """Nombre del instrumento -> ticker (None si no hay regla).
     - Excel 2020 (nombres largos, 'BONO REP. ARGENTINA USD STEP UP 2030'): reglas de tickers.py, que usan la ley.
     - Resto de los años (formato 'TIPO/moneda/.../dd-mm-aaaa'): reglas de aux_tesoro.py.
@@ -496,14 +488,11 @@ def ticker_de(nombre, ley=None, anio_archivo=None):
     dia, mes, anio = fechas[-1]
     if not 1 <= int(mes) <= 12:
         return None
-    if len(anio) == 2:
-        anio = "20" + anio
-
     # aux_tesoro espera el mes escrito ('julio') y el año con 4 dígitos
-    return aux_tesoro.ticker(dia, MESES[int(mes) - 1], anio, nombre)
+    return aux_tesoro.ticker(dia, MESES[int(mes) - 1], str(_anio4(anio)), nombre)
 
 
-def sin_estilos_con_nombre(contenido):
+def sin_estilos_con_nombre(contenido) -> bytes:
     """Saca los 'estilos con nombre' de un .xlsx (bytes) y devuelve el .xlsx resultante (bytes).
     Los Excel 2022-2024 traen ~51.000 estilos con nombre basura y openpyxl tarda ~90 s en abrir cada uno.
     No cambia los datos: se mantienen los formatos de celda (cellXfs), que es lo que usa openpyxl para reconocer fechas.
@@ -573,10 +562,8 @@ def leer_colocaciones(contenido, anio_archivo=None) -> pd.DataFrame:
             else:
                 fin = len(crudo)
 
-            # Encabezados de este bloque (valor de fila i), normalizados 
-            encabezados = []
-            for celda in crudo.iloc[i]:
-                encabezados.append(_norm(celda))
+            # Encabezados de este bloque (fila i); buscar_columna los normaliza
+            encabezados = list(crudo.iloc[i])
 
             # Posición (índice de columna) de cada dato que buscamos
             c_vn = buscar_columna(encabezados, "valor nominal")
@@ -594,7 +581,8 @@ def leer_colocaciones(contenido, anio_archivo=None) -> pd.DataFrame:
 
             # Recorremos las filas de datos del bloque (debajo del encabezado)
             for j in range(i + 1, fin):
-                nombre = crudo.iat[j, 0]
+                fila_cruda = crudo.iloc[j]
+                nombre = fila_cruda.iloc[0]
 
                 # Saltamos celdas vacías o que no son texto
                 if not isinstance(nombre, str):
@@ -605,17 +593,17 @@ def leer_colocaciones(contenido, anio_archivo=None) -> pd.DataFrame:
                     continue
 
                 # Valor nominal: si no es un número, no es una operación
-                vn = pd.to_numeric(crudo.iat[j, c_vn], errors="coerce")
+                vn = pd.to_numeric(fila_cruda.iloc[c_vn], errors="coerce")
                 if pd.isna(vn):
                     continue
 
                 # Instrumento a dar de baja (solo si es texto)
-                baja = valor_celda(crudo, j, c_binst)
+                baja = valor(fila_cruda, c_binst)
                 if not isinstance(baja, str):
                     baja = None
 
                 # Legislación (solo si es texto), la usamos para armar el ticker
-                ley = valor_celda(crudo, j, c_ley)
+                ley = valor(fila_cruda, c_ley)
                 if not isinstance(ley, str):
                     ley = None
 
@@ -627,7 +615,7 @@ def leer_colocaciones(contenido, anio_archivo=None) -> pd.DataFrame:
                     baja_ticker = None
 
                 # Vencimiento: primero la columna; si no está, lo intentamos sacar del nombre
-                vencimiento = _fecha(valor_celda(crudo, j, c_venc))
+                vencimiento = _fecha(valor(fila_cruda, c_venc))
                 venc_nombre = _fecha(nombre)
                 if not vencimiento:
                     vencimiento = venc_nombre
@@ -639,7 +627,7 @@ def leer_colocaciones(contenido, anio_archivo=None) -> pd.DataFrame:
 
                 # Valor nominal dado de baja: 0.0 si el bloque no tiene esa columna
                 if c_bvn is not None:
-                    baja_vn = pd.to_numeric(crudo.iat[j, c_bvn], errors="coerce")
+                    baja_vn = pd.to_numeric(fila_cruda.iloc[c_bvn], errors="coerce")
                 else:
                     baja_vn = 0.0
 
@@ -650,10 +638,10 @@ def leer_colocaciones(contenido, anio_archivo=None) -> pd.DataFrame:
                     "instrumento": nombre.strip(),
                     "ticker": ticker,
                     "vencimiento": vencimiento,
-                    "fecha_colocacion": _fecha(valor_celda(crudo, j, c_fc)),
+                    "fecha_colocacion": _fecha(valor(fila_cruda, c_fc)),
                     "vn_mm": vn,
-                    "moneda_origen": valor_celda(crudo, j, c_mon),
-                    "amortizacion": valor_celda(crudo, j, c_am),
+                    "moneda_origen": valor(fila_cruda, c_mon),
+                    "amortizacion": valor(fila_cruda, c_am),
                     "baja_instrumento": baja,
                     "baja_ticker": baja_ticker,
                     "baja_vn_mm": baja_vn,
@@ -739,15 +727,10 @@ def amortiza_integra(amortizaciones) -> bool:
     return bool(textos.str.contains("integra").all())
 
 
-def circulacion_excel(col):
-    """Una fila por instrumento: emitido, otras, bajas y circulación al corte del Excel.
+def _con_claves(col) -> pd.DataFrame:
+    """Agrega a las operaciones del Excel la clave del instrumento (`clave`) y la del dado de baja (`clave_baja`).
     La clave es el ticker o, si no tiene, el nombre canónico (clave_nombre): así las variantes de escritura de un mismo
-    instrumento ('( R )', '***', '16-6-2023' vs '16-06-2023') caen en una sola fila y las bajas se descuentan donde corresponde.
-
-    Las bajas que no encuentran ningún instrumento emitido NO son filas (darían circulación negativa): se devuelven aparte en
-    `resultado.attrs["bajas_sin_alta"]` como lista de dicts (clave, nombre tal cual figura en el Excel, ticker, monto;
-    `pd.DataFrame(...)` la vuelve tabla). Si usás `anios`, es normal
-    que aparezcan bajas de instrumentos emitidos en un año no cargado."""
+    instrumento ('( R )', '***', '16-6-2023' vs '16-06-2023') caen en una sola clave y las bajas se descuentan donde corresponde."""
     # Un ticker que reúne vencimientos muy distintos suele ser dos bonos distintos (ej.: la regla TX{año} no distingue dos BONCER
     # con cupón del mismo año). Sumarlos mezclaría bonos: a esos tickers los anulamos y cada bono queda con su nombre como clave.
     vencimientos = pd.to_datetime(col["vencimiento"], errors="coerce")
@@ -757,7 +740,7 @@ def circulacion_excel(col):
     if ambiguos:
         warnings.warn("Ticker que junta vencimientos distintos (se anula y se usa el nombre como clave): " + ", ".join(
             f"{k} ({', '.join(sorted(str(v.date()) for v in vencimientos[col['ticker'] == k].dropna().unique()))})"
-            for k in ambiguos), stacklevel=2)
+            for k in ambiguos), stacklevel=3)
         col = col.assign(ticker=col["ticker"].where(~col["ticker"].isin(ambiguos)),
                          baja_ticker=col["baja_ticker"].where(~col["baja_ticker"].isin(ambiguos)))
 
@@ -765,29 +748,61 @@ def circulacion_excel(col):
     clave = col["ticker"].fillna(col["instrumento"].map(clave_nombre))
     # Lo mismo para el instrumento dado de baja
     clave_baja = col["baja_ticker"].fillna(col["baja_instrumento"].map(clave_nombre))
-    col = col.assign(clave=clave, clave_baja=clave_baja)
+    return col.assign(clave=clave, clave_baja=clave_baja)
 
-    # Separamos las operaciones según el tipo de hoja
-    alta = col[col["tipo_hoja"].isin(["colocacion", "canje"])]
-    otras = col[col["tipo_hoja"] == "otras"]
-    intra_sp = col[col["tipo_hoja"] == "isp"]
+
+def movimientos_excel(col) -> pd.DataFrame:
+    """Libro de movimientos del Excel (`col` con claves, ver _con_claves), con las columnas de COLS_MOV:
+      - una fila por operación, con delta_mm = VN colocado y concepto 'colocacion' (hojas de colocaciones y de canjes),
+        'otras' (otras operaciones) o 'isp' (colocaciones intra sector público, que no suman a la circulación);
+      - una fila por baja de canje, con concepto 'baja', delta_mm negativo y la clave del instrumento dado de baja.
+    La fecha es la de colocación/liquidación del Excel (NaT si la celda está vacía)."""
+    fecha = pd.to_datetime(col["fecha_colocacion"], errors="coerce")
+    fuente = "excel: " + col["hoja"].astype(str)
+
+    altas = pd.DataFrame({"fecha_liquidacion": fecha, "clave": col["clave"], "ticker": col["ticker"],
+                          "concepto": col["tipo_hoja"].replace({"canje": "colocacion"}),
+                          "delta_mm": col["vn_mm"].astype(float), "fuente": fuente, "url": None})
+
     # Operaciones que dan de baja algo (valor a dar de baja distinto de cero)
-    baja = col[col["baja_vn_mm"].fillna(0) != 0]
+    b = col["baja_vn_mm"].fillna(0) != 0
+    bajas = pd.DataFrame({"fecha_liquidacion": fecha[b], "clave": col.loc[b, "clave_baja"],
+                          "ticker": col.loc[b, "baja_ticker"], "concepto": "baja",
+                          "delta_mm": -col.loc[b, "baja_vn_mm"].astype(float), "fuente": fuente[b], "url": None})
 
-    # Sumamos el VN por clave en cada grupo
-    emitido = alta.groupby("clave")["vn_mm"].sum()
-    otras_sumadas = otras.groupby("clave")["vn_mm"].sum()
-    intra_sp_sumadas = intra_sp.groupby("clave")["vn_mm"].sum()
-    # Las bajas se suman por la clave del instrumento que se da de baja
-    bajas = baja.groupby("clave_baja")["baja_vn_mm"].sum().rename("bajas_mm")
+    return _concat([altas, bajas], COLS_MOV)[COLS_MOV]
 
-    # Una fila por clave con todo lo anterior (0.0 donde no hubo operaciones)
-    out = pd.DataFrame({"emitido_mm": emitido,
-                        "otras_mm": otras_sumadas,
-                        "intra_sp_mm": intra_sp_sumadas})
-    # left: una baja cuya clave no existe entre las altas no crea una fila nueva
-    out = out.join(bajas, how="left").fillna(0.0)
+
+def circulacion_excel(col, fecha=None) -> pd.DataFrame:
+    """Una fila por instrumento: emitido, otras, intra sector público, bajas y circulación según el Excel.
+    Se arma sumando el libro de movimientos del Excel (movimientos_excel) por clave y concepto.
+    fecha: si se pasa, solo cuentan las operaciones liquidadas hasta esa fecha (las que no tienen fecha cuentan siempre);
+    si no, todo lo que hay en el Excel (la circulación al corte).
+
+    Las bajas que no encuentran ningún instrumento emitido NO son filas (darían circulación negativa): se devuelven aparte en
+    `resultado.attrs["bajas_sin_alta"]` como lista de dicts (clave, nombre tal cual figura en el Excel, ticker, monto;
+    `pd.DataFrame(...)` la vuelve tabla). Si usás `anios`, es normal
+    que aparezcan bajas de instrumentos emitidos en un año no cargado."""
+    col = _con_claves(col)
+    mov = movimientos_excel(col)
+    if fecha is not None:
+        mov = mov[~(mov["fecha_liquidacion"] > pd.Timestamp(fecha))]
+
+    # Suma por clave y concepto (0.0 donde no hubo operaciones)
+    sumas = mov.groupby(["clave", "concepto"])["delta_mm"].sum().unstack(fill_value=0.0)
+    sumas = sumas.reindex(columns=["colocacion", "otras", "isp", "baja"], fill_value=0.0)
+
+    # Solo son filas las claves con alguna operación propia: una baja cuya clave no tiene altas no crea una fila nueva
+    con_alta = sorted(mov.loc[mov["concepto"] != "baja", "clave"].dropna().unique())
+    sumas = sumas.reindex(con_alta, fill_value=0.0)
+    out = pd.DataFrame({"emitido_mm": sumas["colocacion"],
+                        "otras_mm": sumas["otras"],
+                        "intra_sp_mm": sumas["isp"],
+                        "bajas_mm": 0.0 - sumas["baja"]})
     out.index.name = "clave"
+
+    # Operaciones que dan de baja algo (para el diagnóstico de bajas huérfanas)
+    baja = col[col["baja_vn_mm"].fillna(0) != 0]
 
     # Bajas huérfanas: la clave del instrumento dado de baja no figura en ninguna operación del Excel
     sin_alta = baja[~baja["clave_baja"].isin(set(col["clave"]))]
@@ -819,7 +834,7 @@ def circulacion_excel(col):
     es_ticker = claves.str.fullmatch(r"[A-Z0-9]{4,6}")
     out["ticker"] = out["ticker"].fillna(claves.where(es_ticker))
 
-    # Circulación al corte del Excel
+    # Circulación según el Excel (al corte, o a `fecha`)
     out["circulacion_excel_mm"] = out["emitido_mm"] + out["otras_mm"] - out["bajas_mm"]
 
     out = out.reset_index()
@@ -829,7 +844,7 @@ def circulacion_excel(col):
     return out
 
 
-def bajas_sin_alta(anios=None):
+def bajas_sin_alta(anios=None) -> pd.DataFrame:
     """Bajas de canjes cuyo instrumento no aparece emitido en los Excel cargados (una fila por clave: nombre tal cual figura
     en el Excel, ticker, monto). Sirve para detectar claves que no se emparejan (el mismo instrumento escrito distinto en el
     alta y en la baja) o instrumentos anteriores a 2020."""
@@ -837,7 +852,7 @@ def bajas_sin_alta(anios=None):
     return pd.DataFrame(registros, columns=["clave", "baja_instrumento", "baja_ticker", "bajas_mm", "operaciones"])
 
 
-def estado_vencimiento(vencimiento, hoy=None):
+def estado_vencimiento(vencimiento, hoy=None) -> str | None:
     """'Vigente' si el vencimiento es hoy o posterior, 'Vencido' si ya pasó, None si no hay vencimiento."""
     if vencimiento is None or pd.isna(vencimiento):
         return None
@@ -845,7 +860,7 @@ def estado_vencimiento(vencimiento, hoy=None):
     return "Vigente" if pd.Timestamp(vencimiento).date() >= hoy else "Vencido"
 
 
-def instrumentos_sin_ticker(anios=None):
+def instrumentos_sin_ticker(anios=None) -> pd.DataFrame:
     """Instrumentos del Excel a los que tickers.py no pudo asignar ticker, con lo que mueven.
     Una fila por nombre de instrumento: instrumento, vencimiento, moneda_origen, emitido_mm, otras_mm, bajas_mm,
     circulacion_excel_mm. Sirve para saber qué reglas faltan en tickers.py."""
@@ -863,65 +878,87 @@ def instrumentos_sin_ticker(anios=None):
     return sin[cols].sort_values("vencimiento").reset_index(drop=True)
 
 
-def circulacion_por_ticker(ticker=None, anios=None):
-    """VN en circulación de un ticker (en millones de la moneda del instrumento), al día de hoy.
+def movimientos(anios=None) -> pd.DataFrame:
+    """Libro de movimientos completo: Excel + noticias que liquidan después de su corte. Una fila por movimiento:
+    fecha_liquidacion, clave, ticker, concepto, delta_mm, fuente, url.
+    concepto: 'colocacion', 'otras', 'isp' (intra sector público, no suma a la circulación) y 'baja' (del Excel);
+    'licitacion' y 'conversion' (de las noticias).
+    La circulación de un instrumento a una fecha es la suma de delta_mm (sin 'isp') de sus filas hasta esa fecha;
+    cada fila dice de dónde salió (hoja del Excel o url de la noticia). attrs["corte"]: fecha del Excel más reciente."""
+    col = colocaciones(anios)
+    corte = col.attrs["corte"]
+    mov_noticias, _ = movimientos_noticias(corte)
 
-    circulacion_por_ticker("S29E7")  -> una fila
-    circulacion_por_ticker()         -> una fila por instrumento
+    out = _concat([movimientos_excel(_con_claves(col)), mov_noticias], COLS_MOV)
+    out = out.sort_values("fecha_liquidacion", kind="stable").reset_index(drop=True)
+    out.attrs["corte"] = corte
+    return out
+
+
+def circulacion_por_ticker(ticker=None, anios=None, fecha=None, vencimiento_desde=VENCIMIENTO_MINIMO) -> pd.DataFrame:
+    """VN en circulación de un ticker (en millones de la moneda del instrumento), hoy o a una fecha.
+
+    circulacion_por_ticker("S29E7")                      -> una fila, con todo lo conocido
+    circulacion_por_ticker("S29E7", fecha="2026-09-30")  -> una fila, con lo liquidado hasta esa fecha
+    circulacion_por_ticker()                             -> una fila por instrumento
+    vencimiento_desde: solo se devuelven los instrumentos que vencen ese día o después (por defecto 01-01-2025;
+    None para todos). Los que no tienen vencimiento conocido se mantienen.
     Columnas: ticker, instrumento, vencimiento, estado, moneda_origen, emitido_mm, otras_mm, bajas_mm, posterior_mm,
     circulacion_calculada_mm, amortiza_al_vencimiento, corte_excel, circulacion_informada_mm, fecha_informada (lo publicado por el Ministerio, de control).
-    `estado` es "Vigente" o "Vencido" según el vencimiento vs. hoy. Un instrumento Vencido conserva en `circulacion_calculada_mm`
-    lo que había al vencimiento (emitido neto de canjes): no se lleva a cero, así se ve cuánto quedaba al vencer.
+    `estado` es "Vigente" o "Vencido" según el vencimiento vs. hoy (o vs. `fecha`). Un instrumento Vencido conserva en
+    `circulacion_calculada_mm` lo que había al vencimiento (emitido neto de canjes): no se lleva a cero, así se ve cuánto quedaba al vencer.
     Las bajas de canjes que no encuentran su instrumento no son filas: están en `resultado.attrs["bajas_sin_alta"]`.
-    El Excel se descarga y se lee en memoria; las noticias completan lo posterior a su corte."""
+    Es la suma del libro de movimientos (ver `movimientos`): el Excel hasta su corte y las noticias después."""
     # Normalizamos el ticker pedido (sin espacios y en mayúsculas)
     if ticker:
         ticker = ticker.strip().upper()
     else:
         ticker = None
+    if fecha is not None:
+        fecha = pd.Timestamp(fecha).normalize()
 
-    # Leemos los Excel y calculamos la circulación al corte
+    # Leemos los Excel y sumamos sus movimientos (hasta `fecha`, si se pasó)
     col = colocaciones(anios)
     corte = col.attrs["corte"]
-    base = circulacion_excel(col)
+    base = circulacion_excel(col, fecha)
+
+    # Sacamos los instrumentos que vencieron antes de `vencimiento_desde` (los sin vencimiento quedan)
+    if vencimiento_desde is not None:
+        vencimientos = pd.to_datetime(base["vencimiento"], errors="coerce")
+        base = base[vencimientos.isna() | (vencimientos >= pd.Timestamp(vencimiento_desde))]
 
     # Si pidieron un ticker que no está en los Excel, avisamos
     if ticker and ticker not in set(base["ticker"].dropna()):
-        raise ValueError(f"{ticker} no figura en los Excel de colocaciones. Si el instrumento es de un año "
-                         "que no se cargó, probá sin `anios`; si no, puede faltar una regla en tickers.py.")
+        raise ValueError(f"{ticker} no figura en los Excel de colocaciones (o no estaba emitido a esa fecha, o vence antes "
+                         f"de {vencimiento_desde}: probá con vencimiento_desde=None). Si el instrumento es de un año que no "
+                         "se cargó, probá sin `anios`; si no, puede faltar una regla en tickers.py.")
 
-    # Cambios posteriores al corte (licitaciones y conversiones) y lo último informado por el Ministerio
-    cambios, ultimo = _noticias_posteriores(corte)
-
-    # Sumamos los cambios posteriores por ticker
-    if not cambios.empty:
-        posterior = cambios.groupby("ticker")["delta_mm"].sum().rename("posterior_mm")
+    # Movimientos posteriores al corte (licitaciones y conversiones) y lo último informado por el Ministerio.
+    # Si la fecha pedida es anterior al corte, el Excel ya tiene todo y no hace falta leer noticias.
+    if fecha is not None and fecha.date() <= corte:
+        mov = pd.DataFrame(columns=COLS_MOV)
+        ultimo = pd.DataFrame(columns=["ticker", "circulacion_informada_mm", "fecha_informada"])
     else:
-        posterior = None
+        mov, ultimo = movimientos_noticias(corte)
+        if fecha is not None:
+            mov = mov[mov["fecha_liquidacion"] <= fecha]
+            dia_informado = pd.to_datetime(ultimo["fecha_informada"]).dt.tz_localize(None).dt.normalize()
+            ultimo = ultimo[dia_informado <= fecha]
 
-    # Si pidieron un ticker nos quedamos solo con esa fila
-    if ticker:
-        out = base[base["ticker"] == ticker]
-    else:
-        out = base
-
-    # Agregamos los cambios posteriores (0.0 si no hubo)
-    if posterior is not None:
-        out = out.merge(posterior, how="left", left_on="ticker", right_index=True)
-    else:
-        out = out.assign(posterior_mm=0.0)
+    # Sumamos los movimientos posteriores por ticker (0.0 si no hubo)
+    posterior = mov.groupby("ticker")["delta_mm"].sum().astype(float).rename("posterior_mm")
+    out = base[base["ticker"] == ticker] if ticker else base
+    out = out.merge(posterior, how="left", left_on="ticker", right_index=True)
     out["posterior_mm"] = out["posterior_mm"].fillna(0.0)
 
-    # Circulación de hoy = la del Excel + lo posterior al corte
+    # Circulación = la del Excel + lo posterior al corte
     out["circulacion_calculada_mm"] = out["circulacion_excel_mm"] + out["posterior_mm"]
     out["corte_excel"] = corte
-    out["estado"] = out["vencimiento"].map(estado_vencimiento)
+    hoy = fecha.date() if fecha is not None else None
+    out["estado"] = out["vencimiento"].map(lambda v: estado_vencimiento(v, hoy))
 
     # Agregamos lo informado por el Ministerio, de control
-    if len(ultimo):
-        out = out.merge(ultimo, how="left", on="ticker")
-    else:
-        out = out.assign(circulacion_informada_mm=float("nan"), fecha_informada=pd.NaT)
+    out = out.merge(ultimo, how="left", on="ticker")
 
     cols = ["ticker", "instrumento", "vencimiento", "estado", "moneda_origen", "emitido_mm", "otras_mm", "bajas_mm",
             "posterior_mm", "circulacion_calculada_mm", "amortiza_al_vencimiento", "corte_excel", "circulacion_informada_mm",

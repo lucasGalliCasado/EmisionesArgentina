@@ -2,7 +2,7 @@
 import pandas as pd
 
 
-def brecha(num, den):
+def brecha(num, den) -> pd.DataFrame:
     """(num / den - 1) * 100, alineando por fecha. Ej.: brecha(mep, a3500).
 
     Solo quedan las fechas que están en ambas series (no se rellena nada)."""

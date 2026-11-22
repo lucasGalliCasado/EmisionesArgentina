@@ -15,17 +15,17 @@ from ._util import fechas_en   # fechas del nombre: mes de 1 o 2 dígitos, guion
 EXCEPCIONES = {date(2027, 5, 23): "TY27P", date(2030, 5, 30): "TY30P", date(2026, 12, 22): "TD26P"}
 
 
-def _norm(texto):
+def _norm(texto) -> str:
     t = unicodedata.normalize("NFKD", str(texto)).encode("ascii", "ignore").decode()
     return re.sub(r"\s+", " ", t).strip().upper()
 
 
-def _tz(prefijo, mes, año):
+def _tz(prefijo, mes, año) -> str:
     """Bonos cero cupón (TZX CER, TZV dólar): junio va sin letra de mes ('TZX27'), el resto con ('TZXD6')."""
     return f"{prefijo}{año % 100:02d}" if mes == 6 else f"{prefijo}{MES[mes]}{año % 10}"
 
 
-def _slash(t):
+def _slash(t) -> str | None:
     """Formato del Excel: TIPO/moneda/tasa.../dd-mm-aaaa (puede traer notas al final: '- Paga en pesos')."""
     fechas = fechas_en(t)
     if not fechas:
@@ -64,7 +64,7 @@ def _slash(t):
     return None                                                       # ej. BONAR DUAL 2036: sin ticker confirmado
 
 
-def _largo(t, ley=None):
+def _largo(t, ley=None) -> str | None:
     """Nombres largos (Excel 2020, estructura financiera, planillas): se reconocen por frase.
     ley: 'ARG' o 'EXT' (columna 'Legislación' del Excel 2020), distingue AL30 de GD30."""
     m = re.search(r"AJUSTE POR C\.E\.R\. ([\d,\.]+) ?% VTO\.? (\d{1,2}) DE (\w+) DE (\d{4})", t)
@@ -93,7 +93,7 @@ def _largo(t, ley=None):
     return None
 
 
-def ticker(nombre, ley=None):
+def ticker(nombre, ley=None) -> str | None:
     """'LECAP/$/29-01-2027' -> 'S29E7'. None si no hay regla o el ticker no está confirmado."""
     t = _norm(nombre)
     return _slash(t) if "/" in t else _largo(t, ley)

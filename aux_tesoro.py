@@ -20,7 +20,7 @@ SIN_TICKER = {
     "bonar dual 2036/u$s/29-09-2036":          "Sin ticker/DNU 164-2023",         #canje del sector público (DNU 164/2023)
 }
 
-def letras_mes(mes:str)->str:
+def letras_mes(mes:str) -> str:
     meses = {"enero":"e","febrero":"f","marzo":"m","abril":"a","mayo":"y","junio":"j",
              "julio":"l","agosto":"g","septiembre":"s","octubre":"o","noviembre":"n","diciembre":"d"}
     return meses[mes]
@@ -31,7 +31,7 @@ La función indexadores recibe el cuerpo del nombre (lo que está entre el tipo 
 y devuelve las letras de los indexadores en el orden en que aparecen.
 x = CER, m = TAMAR, b = BADLAR, v = dollar linked
 """
-def indexadores(cuerpo:str)->list:
+def indexadores(cuerpo:str) -> list[str]:
     posiciones = []
     cuerpo = cuerpo.replace("cero", "")      #"tasa cero" contiene "cer"
     if "cer" in cuerpo:
@@ -52,7 +52,7 @@ def indexadores(cuerpo:str)->list:
 La función ticker recibe el nombre de un instrumento junto con su vto. y construye el ticker.
 Para el correcto funcionamiento el nombre del instrumento debe estar normalizado
 """
-def ticker(dia:str,mes:str,año:str,nombre:str)-> str:
+def ticker(dia:str,mes:str,año:str,nombre:str) -> str | None:
 
     nombre = re.sub(r"\s+", " ", nombre.lower()).strip()
     dia = dia.zfill(2)

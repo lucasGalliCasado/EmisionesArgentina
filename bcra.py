@@ -21,7 +21,7 @@ SERIES = {
 }
 
 
-def serie(nombre, desde=None, hasta=None):
+def serie(nombre, desde=None, hasta=None) -> pd.DataFrame:
     """Serie diaria del BCRA. Sin 'desde', trae el último año."""
     hasta = a_fecha(hasta) or date.today()
     desde = a_fecha(desde) or hasta - timedelta(days=365)
