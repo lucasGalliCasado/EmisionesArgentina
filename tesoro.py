@@ -46,8 +46,12 @@ VENCIMIENTO_MINIMO = date(2025, 1, 1)
 # Columnas del libro de movimientos (ver `movimientos`)
 COLS_MOV = ["fecha_liquidacion", "clave", "ticker", "concepto", "delta_mm", "fuente", "url"]
 
-# Fecha de vencimiento escrita en texto: 'VENCIMIENTO 29 DE ENERO DE 2027'
-VENCIMIENTO = re.compile(r"VENCIMIENTO (\d{1,2}) DE (\w+) DE (\d{4})", re.I)
+# Fecha de vencimiento escrita en texto: 'VENCIMIENTO 29 DE ENERO DE 2027' (a veces sin el último 'DE': '31 DE MARZO 2028')
+VENCIMIENTO = re.compile(r"VENCIMIENTO\s+(\d{1,2})\s+DE\s+(\w+)\s+(?:DE\s+)?(\d{4})", re.I)
+
+# Celda con un valor de las tablas de las noticias: '$ 4.976.326', 'USD 425', '27,47%', '2,25% (**)', '-' o vacía.
+# Lo que no tiene esta forma es texto (por ejemplo, la descripción partida en dos celdas)
+ES_VALOR = re.compile(r"^\s*(?:[-–]\s*$|(?:\$|USD|U\$S)?\s*-?\s*[\d.,]*\d)", re.I)
 
 """
 Regex para una expresión de la forma: dd-_dd-_dd o dd-_dd-_dddd que (al momento de publiación)
@@ -94,8 +98,8 @@ def buscar_columna(encabezados, clave) -> int | None:
 
 
 def valor(fila, j) -> Any:
-    """Contenido de la posición j de una fila (Series), o None si la columna no existe (j es None)."""
-    if j is None:
+    """Contenido de la posición j de una fila (Series), o None si la columna no existe (j es None o la fila es más corta)."""
+    if j is None or j >= len(fila):
         return None
     return fila.iloc[j]
 
@@ -166,15 +170,106 @@ def _vencimiento_en_texto(descripcion) -> date | None:
     return date(int(v[3]), MESES.index(v[2].lower()) + 1, int(v[1]))
 
 
+def _ticker_derivado(descripcion) -> str | None:
+    """Ticker armado con las reglas de aux_tesoro a partir de la descripción larga de la noticia, para los
+    instrumentos nuevos que la noticia publica sin ticker. None si no hay vencimiento o la regla no alcanza.
+    'LETRA DEL TESORO NACIONAL EN PESOS A TASA TAMAR CON VENCIMIENTO 30 DE ABRIL DE 2027' -> 'LETRA/$/tamar/30-04-2027' -> 'M30A7'"""
+    venc = _vencimiento_en_texto(descripcion)
+    if venc is None:
+        return None
+    texto = _norm(descripcion)
+
+    # Lo que describe al instrumento: entre 'tesoro nacional' y 'vencimiento' (sin la fecha ni el paréntesis)
+    cuerpo = texto.split("vencimiento")[0]
+    cuerpo = cuerpo.split("tesoro nacional")[-1].replace("/", " ")
+
+    # Tipo, moneda e indexadores con las palabras que espera aux_tesoro ('le...' para letras, 'dual', 'link')
+    tipo = "letra" if texto.startswith("letra") else "bono"
+    if "dual" in cuerpo:
+        tipo += " dual"
+    # Dollar linked: 'vinculado al dólar', o en dólares sin cupón (como en aux_tesoro: los bonos en dólares
+    # 'cero cupón' son dollar linked, TZV27; los hard dollar tienen cupón, AO27 6%)
+    if "vinculad" in cuerpo or ("dolares" in cuerpo and "cero cupon" in cuerpo and "%" not in cuerpo):
+        cuerpo += " link"
+    if "dolares" in cuerpo and "link" not in cuerpo:
+        moneda = "u$s"
+    else:
+        moneda = "$"
+
+    nombre = f"{tipo}/{moneda}/{cuerpo}/{venc:%d-%m-%Y}"
+    return aux_tesoro.ticker(f"{venc.day:02d}", MESES[venc.month - 1], str(venc.year), nombre)
+
+
+def ticker_en_descripcion(descripcion) -> tuple[str | None, str | None]:
+    """(ticker, origen) de un instrumento de una noticia. origen es:
+      - 'noticia': la noticia trae el ticker ('(S29E7 - reapertura)', '(nuevo - S17L6)', '(OPCIÓN 2 - TZXM8 - nuevo)');
+      - 'derivado': la noticia no lo trae ('(nueva)') y se arma con las reglas de aux_tesoro (ver _ticker_derivado);
+      - None: no se pudo determinar (ticker None)."""
+    texto = str(descripcion)
+
+    # Forma habitual: '(TICKER - ...'
+    m = TICKER.search(texto)
+    if m:
+        return m[1], "noticia"
+
+    # Ticker suelto dentro de los paréntesis: '(nuevo - S17L6)', '(nuevo – TZXS7)'
+    for parentesis in re.findall(r"\(([^)]*)\)", texto):
+        sueltos = [t for t in TICKER_SUELTO.findall(parentesis.upper()) if not t.startswith("OPCI")]
+        if sueltos:
+            return sueltos[0], "noticia"
+
+    derivado = _ticker_derivado(texto)
+    if derivado:
+        return derivado, "derivado"
+    return None, None
+
+
+def _celdas(fila) -> list:
+    """Celdas de una fila de las tablas de las noticias, corrigiendo dos defectos de armado vistos en las noticias:
+      - la descripción partida en dos celdas ('... VENCIMIENTO 15 DE DICIEMBRE' | 'DE 2028 (TXMD8 – reapertura)'):
+        se juntan en la primera y los valores se corren a la izquierda;
+      - dos valores en una celda separados por '|' ('4,00% | $ 2.434.341'): se separan."""
+    celdas = [None if pd.isna(c) else c for c in fila.tolist()]
+    descripcion = "" if celdas[0] is None else str(celdas[0])
+
+    # Juntamos en la descripción las celdas de texto que le siguen
+    resto = celdas[1:]
+    while resto and resto[0] is not None and not ES_VALOR.match(str(resto[0])):
+        descripcion += " " + str(resto.pop(0))
+
+    # Separamos las celdas con dos valores
+    valores = []
+    for c in resto:
+        if c is not None and "|" in str(c):
+            valores.extend(p.strip() for p in str(c).split("|"))
+        else:
+            valores.append(c)
+
+    return [descripcion.strip()] + valores
+
+
+def _encabezados(tabla) -> list[str]:
+    """Encabezados de una tabla de noticia. Si el encabezado quedó partido y parte cayó en una fila de datos sin
+    descripción (fila con la primera celda vacía y textos en las otras, ej. 'VNO Total en Circulación'), esos
+    textos se agregan al final de los encabezados."""
+    cols = [str(c) for c in tabla.columns]
+    for _, r in tabla.iterrows():
+        if pd.isna(r.iloc[0]):
+            cols += [str(c) for c in r.iloc[1:] if pd.notna(c) and not ES_VALOR.match(str(c))]
+    return cols
+
+
 def parsear_resultado(html, fecha, url) -> pd.DataFrame:
     """Filas de las tablas de licitación de una noticia: las que tienen columna 'VNO Total en Circulación'.
     Las demás tablas (resumen, conversiones, precios) se ignoran, así que sirve también para noticias mixtas
-    ('Resultado de la licitación por efectivo ... y de la conversión de TZX26')."""
+    ('Resultado de la licitación por efectivo ... y de la conversión de TZX26').
+    No descarta instrumentos: si no se puede determinar el ticker la fila queda con ticker None (con un aviso).
+    La columna ticker_origen dice de dónde salió el ticker ('noticia' o 'derivado', ver ticker_en_descripcion)."""
     # Lista donde vamos juntando un diccionario por cada instrumento licitado
     filas = []
 
     for tabla in _tablas(html):
-        cols = list(tabla.columns)
+        cols = _encabezados(tabla)
 
         # Sin columna de circulación no es una tabla de licitación
         c_circ = buscar_columna(cols, "circulacion")
@@ -188,14 +283,22 @@ def parsear_resultado(html, fecha, url) -> pd.DataFrame:
         c_precio = buscar_columna(cols, "precio de corte")
         c_tirea = buscar_columna(cols, "tirea")
 
-        for _, r in tabla.iterrows():
-            # La primera columna tiene la descripción; su encabezado es el nombre del grupo (ej. 'LECAPs')
-            descripcion = str(r.iloc[0])
+        for _, fila in tabla.iterrows():
+            # Celdas corregidas (ver _celdas). La primera tiene la descripción; su encabezado es el grupo (ej. 'LECAPs')
+            r = pd.Series(_celdas(fila))
+            descripcion = r.iloc[0]
 
-            # Si la descripción no tiene ticker no es un instrumento (subtítulos, totales, etc.)
-            ticker = TICKER.search(descripcion)
-            if not ticker:
+            # Es un instrumento si nombra un vencimiento o trae ticker, o si tiene VNO adjudicado y no es un total.
+            # Lo demás son subtítulos, totales y encabezados partidos
+            adjudicado = a_numero(valor(r, c_adjudicado))
+            es_instrumento = ("VENCIMIENTO" in descripcion.upper() or TICKER.search(descripcion)
+                              or (descripcion and pd.notna(adjudicado) and "total" not in _norm(descripcion)))
+            if not es_instrumento:
                 continue
+
+            ticker, origen = ticker_en_descripcion(descripcion)
+            if ticker is None:
+                warnings.warn(f"{url}: no se pudo determinar el ticker, la fila queda con ticker vacío: {descripcion[:100]!r}")
 
             # Moneda: si la circulación viene en 'USD ...' es dólar; si no, pesos
             circulacion = valor(r, c_circ)
@@ -205,7 +308,8 @@ def parsear_resultado(html, fecha, url) -> pd.DataFrame:
                 moneda = "ARS"
 
             filas.append({
-                "ticker": ticker[1],
+                "ticker": ticker,
+                "ticker_origen": origen,
                 "descripcion": descripcion,
                 "grupo": cols[0],
                 "fecha": fecha,
@@ -238,7 +342,7 @@ def parsear_conversion(html, fecha, url) -> pd.DataFrame:
     filas = []
 
     for tabla in _tablas(html):
-        cols = list(tabla.columns)
+        cols = _encabezados(tabla)
 
         # Las tablas de licitación (con circulación) las lee parsear_resultado
         c_adj = buscar_columna(cols, "adjudicado")
@@ -266,15 +370,16 @@ def parsear_conversion(html, fecha, url) -> pd.DataFrame:
         total = None
         suma_filas = 0.0
 
-        for _, r in tabla.iterrows():
-            desc = str(r.iloc[0])
+        for _, fila in tabla.iterrows():
+            r = pd.Series(_celdas(fila))
+            desc = r.iloc[0]
 
             if "RESCATADO TOTAL" in desc.upper():
                 total = a_numero(valor(r, c_resc))
                 continue
 
             # Sin VNO adjudicado no es un instrumento (filas vacías, subtítulos)
-            adjudicado = a_numero(r.iloc[c_adj])
+            adjudicado = a_numero(valor(r, c_adj))
             if pd.isna(adjudicado):
                 continue
 
@@ -282,10 +387,10 @@ def parsear_conversion(html, fecha, url) -> pd.DataFrame:
             if pd.notna(rescatado):
                 suma_filas += rescatado
 
-            # Instrumento nuevo: suma lo adjudicado
-            nuevo = TICKER.search(desc)
+            # Instrumento nuevo: suma lo adjudicado (con el ticker de la noticia o, si no lo trae, el derivado)
+            nuevo, _ = ticker_en_descripcion(desc)
             if nuevo:
-                filas.append({"ticker": nuevo[1], "delta_mm": adjudicado, "fecha": fecha, "url": url})
+                filas.append({"ticker": nuevo, "delta_mm": adjudicado, "fecha": fecha, "url": url})
             else:
                 warnings.warn(f"{url}: instrumento nuevo sin ticker en la noticia, no se suma su alta: {desc[:100]!r}")
 
@@ -342,8 +447,12 @@ def eventos_noticias(desde=None, paginas=10) -> tuple[pd.DataFrame, pd.DataFrame
 
 def historial_licitaciones(desde=None, paginas=10) -> pd.DataFrame:
     """Todas las filas de las noticias de resultados de licitación (una por ticker y licitación), incluidas las
-    licitaciones por efectivo que vienen en la misma noticia que una conversión. Útil para precios de corte, TIREA, etc."""
-    return eventos_noticias(desde, paginas)[0]
+    licitaciones por efectivo que vienen en la misma noticia que una conversión. Útil para precios de corte, TIREA, etc.
+    La columna 'fecha' sale sin zona horaria (hora de Buenos Aires) para que se pueda exportar a Excel."""
+    lic = eventos_noticias(desde, paginas)[0]
+    if "fecha" in lic.columns and isinstance(lic["fecha"].dtype, pd.DatetimeTZDtype):
+        lic["fecha"] = lic["fecha"].dt.tz_localize(None)
+    return lic
 
 
 def movimientos_noticias(corte) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -352,6 +461,12 @@ def movimientos_noticias(corte) -> tuple[pd.DataFrame, pd.DataFrame]:
     # Buscamos desde 10 días antes del corte, para no perder licitaciones que liquidan después del corte
     desde = (pd.Timestamp(corte) - pd.Timedelta(days=10)).date()
     lic, conv = eventos_noticias(desde)
+
+    # Sin ticker no hay a qué instrumento sumarle la circulación (historial_licitaciones sí muestra esas filas)
+    if not lic.empty and lic["ticker"].isna().any():
+        for desc in lic.loc[lic["ticker"].isna(), "descripcion"]:
+            warnings.warn(f"Licitación sin ticker, no se suma a la circulación: {desc[:100]!r}")
+        lic = lic[lic["ticker"].notna()]
 
     # Una fila por movimiento: las licitaciones suman lo adjudicado; las conversiones ya traen el signo
     partes = []
