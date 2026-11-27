@@ -127,6 +127,7 @@ Si no hay regla confirmada, el ticker queda vacío (`None`) y el instrumento se 
 - Lo posterior al corte se asigna **por ticker**. Un instrumento sin ticker no recibe movimientos de las noticias.
 - La fecha de liquidación **ignora feriados**: un movimiento cercano a un feriado puede quedar asignado a un día antes.
 - Las segundas vueltas de licitación no están verificadas específicamente.
+- No incluye información de canjes entre el Tesoro y el BCRA, lo cual puede generar variaciones en el dato de los instrumentos involucrados hasta la publicación de las cifras actualizadas por parte del tesoro.
 
 **Tickers**
 - Las reglas se armaron a partir de ejemplos reales. Algunas salen de **un solo ejemplo**, están marcadas como "inferida" en el código y pueden fallar con un instrumento nuevo.
