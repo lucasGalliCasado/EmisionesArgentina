@@ -167,7 +167,7 @@ Las series devuelven las columnas `fecha` (datetime) y `valor` (float), en orden
 
 **Pendientes por confirmar:** la unidad del volumen de Forex de A3 y qué cotización del BNA (comprador, vendedor o promedio) es el spot del CEM. `a3.licitaciones()` devuelve todo el calendario del año, no solo los eventos próximos. El último dato del BCRA suele tener 1-2 días de rezago; `compras_divisas` es una proxy del MULC y `repos_1d_monto` son pases entre terceros.
 
-Más detalle de cada fuente en [`docs/`](docs/).
+Referencia completa de cada módulo en [`docs/`](docs/README.md).
 
 ---
 
