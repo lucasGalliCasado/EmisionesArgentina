@@ -11,13 +11,34 @@ El módulo principal es **`tesoro`**: calcula el **valor nominal (VN) en circula
 
 ## Instalación
 
-Requiere Python ≥ 3.10. Desde la carpeta del repo:
+Requiere Python ≥ 3.10 y Git.
+
+### Para usar la librería
 
 ```bash
-python -m venv .venv
-.venv\Scriptsctivate          # Windows (en Linux/macOS: source .venv/bin/activate)
-pip install -e .
+pip install git+https://github.com/lucasGalliCasado/EmisionesArgentina.git
+```
+
+O, en un `requirements.txt`:
+
+```
+mercado-ar @ git+https://github.com/lucasGalliCasado/EmisionesArgentina.git
+```
+
+Las dependencias (`requests`, `pandas`, `beautifulsoup4`, `lxml`, `openpyxl`) se instalan solas. Para comprobar que quedó bien:
+
+```bash
 python -c "from mercado_ar import tesoro"
+```
+
+### Para desarrollar
+
+```bash
+git clone https://github.com/lucasGalliCasado/EmisionesArgentina.git
+cd EmisionesArgentina
+python -m venv .venv
+.venv\Scripts\activate          # Windows (en Linux/macOS: source .venv/bin/activate)
+pip install -e .
 ```
 
 ---
