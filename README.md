@@ -11,17 +11,12 @@ El módulo principal es **`tesoro`**: calcula el **valor nominal (VN) en circula
 
 ## Instalación
 
-Requiere Python ≥ 3.10.
+Requiere Python ≥ 3.10. Desde la carpeta del repo:
 
 ```bash
-pip install requests pandas beautifulsoup4 lxml openpyxl
-```
-
-Este repositorio **es** el paquete: la carpeta tiene que llamarse `mercado_ar`, porque los módulos usan imports relativos. Cloná el repo dentro de otra carpeta y trabajá desde esa carpeta superior:
-
-```bash
-mkdir mercado_ar_lib && cd mercado_ar_lib
-git clone <url-del-repo> mercado_ar
+python -m venv .venv
+.venv\Scriptsctivate          # Windows (en Linux/macOS: source .venv/bin/activate)
+pip install -e .
 python -c "from mercado_ar import tesoro"
 ```
 
@@ -82,18 +77,27 @@ posterior = movimientos con liquidación posterior al corte del Excel:          
 
 ### Tickers
 
-Los Excel no traen tickers, solo nombres del tipo `BONCER/$/TASA CERO/31-05-2027`. El ticker (`TZXY7`) se arma con reglas. Hay dos juegos:
+Los Excel no traen tickers, solo nombres del tipo `BONCER/$/TASA CERO/31-05-2027`. El ticker (`TZXY7`) se arma con las reglas de [`mercado_ar/tickers.py`](mercado_ar/tickers.py), con un único punto de entrada, `tickers.ticker(nombre, ley=None)`:
 
-- [`aux_tesoro.py`](aux_tesoro.py): nombres con barras (2021 en adelante). Combina el tipo, la moneda, los indexadores (CER, TAMAR, BADLAR, dollar linked), el cupón, si es dual y la fecha de vencimiento. Tiene una tabla de casos especiales cargados a mano.
-- [`tickers.py`](tickers.py): nombres largos del Excel 2020 (`BONO REP. ARGENTINA USD STEP UP 2030`), donde la columna *Legislación* distingue AL de GD.
+- Para los nombres con barras (2021 en adelante), combina el tipo, la moneda, los indexadores (CER, TAMAR, BADLAR, dollar linked), el cupón, si es dual y la fecha de vencimiento. Tiene una tabla de casos especiales cargados a mano.
+- Para los nombres largos del Excel 2020 (`BONO REP. ARGENTINA USD STEP UP 2030`), la columna *Legislación* (`ley`) distingue AL de GD.
 
-Si no hay regla confirmada, el ticker queda vacío (`None`) y el instrumento se identifica por su **nombre canónico**. La librería prefiere dejar un instrumento sin ticker antes que inventarle uno.
+Si un instrumento no tiene ticker, `ticker()` devuelve `None`, y `tickers.motivo_sin_ticker(nombre)` (también es la columna `motivo_sin_ticker` de los resultados) dice por qué:
+
+| Motivo | Significa |
+|---|---|
+| `"Resolución 31-2021"`, `"DNU 164-2023"`, … | No cotiza; es la norma que lo crea (colocación directa o tenencia del sector público). |
+| `"No cotiza"` | Letras intransferibles al BCRA, colocaciones a varios organismos y LEFI. |
+| `"Sin regla"` | No hay regla confirmada para ese nombre. |
+| `"Ticker ambiguo (junta vencimientos distintos)"` | La regla le daba el mismo ticker a bonos distintos y se anuló (ver Limitaciones). |
+
+Sin ticker, el instrumento se identifica por su **nombre canónico**. La librería prefiere dejar un instrumento sin ticker antes que inventarle uno.
 
 ### Funciones públicas
 
 | Función | Devuelve |
 |---|---|
-| `circulacion_por_ticker(ticker=None, anios=None, fecha=None, vencimiento_desde=date(2025,1,1))` | Una fila por instrumento con `emitido_mm`, `otras_mm`, `bajas_mm`, `posterior_mm`, **`circulacion_calculada_mm`**, `amortiza_al_vencimiento`, `estado` (Vigente/Vencido), `corte_excel` y, de control, `circulacion_informada_mm` / `fecha_informada`. |
+| `circulacion_por_ticker(ticker=None, anios=None, fecha=None, vencimiento_desde=date(2025,1,1))` | Una fila por instrumento con `ticker`, `motivo_sin_ticker`, `emitido_mm`, `otras_mm`, `bajas_mm`, `posterior_mm`, **`circulacion_calculada_mm`**, `amortiza_al_vencimiento`, `estado` (Vigente/Vencido), `corte_excel` y, de control, `circulacion_informada_mm` / `fecha_informada`. |
 | `movimientos(anios=None)` | El libro de movimientos completo. Cada fila dice de dónde salió (hoja del Excel o URL de la noticia). |
 | `colocaciones(anios=None)` | Todas las operaciones de los Excel, una fila por operación. `attrs["corte"]` tiene la fecha del Excel más reciente. |
 | `circulacion_excel(col, fecha=None)` | La circulación según el Excel solo, sin noticias. |
@@ -132,7 +136,7 @@ Si no hay regla confirmada, el ticker queda vacío (`None`) y el instrumento se 
 **Tickers**
 - Las reglas se armaron a partir de ejemplos reales. Algunas salen de **un solo ejemplo**, están marcadas como "inferida" en el código y pueden fallar con un instrumento nuevo.
 - Hay casos que **no tienen regla a propósito** y quedan sin ticker: nombres viejos de 2021-23 (`LETRA/CER/…`, `BONCER/1,1%/VTO …`), BONTE BADLAR de decreto, BONAR DUAL 2036, letras BCRA/varios.
-- Algunos instrumentos que no cotizan llevan una etiqueta en lugar de ticker (`"Sin ticker"`, `"Sin ticker/Resolución 31-2021"`).
+- Los instrumentos que no cotizan no tienen ticker (`None`); la columna `motivo_sin_ticker` dice por qué.
 - Si una regla le da el mismo ticker a bonos con vencimientos distintos (más de 7 días de diferencia), ese ticker se anula con un `UserWarning` y cada bono queda identificado por su nombre, para no sumar bonos distintos.
 - Si un ticker existe pero no aparece, puede faltar una regla. Revisá `instrumentos_sin_ticker()`.
 
@@ -158,6 +162,31 @@ Si no hay regla confirmada, el ticker queda vacío (`None`) y el instrumento se 
 | `derivadas` | `brecha(num, den)` | `(num / den − 1) × 100`, alineado por fecha | — |
 
 Las series devuelven las columnas `fecha` (datetime) y `valor` (float), en orden ascendente, sin fechas repetidas y sin rellenar fines de semana ni feriados. `desde` y `hasta` aceptan `'YYYY-MM-DD'` o `date`. Ninguna fuente pide credenciales. Si una fuente responde con error, la librería no lo atrapa: el error de HTTP sube tal cual.
+
+**Unidades:** A3500, dólares y spot BNA en ARS por USD; TAMAR y repo en % anual; reservas y compras en millones de USD; repos (monto) en millones de ARS; riesgo país en puntos básicos.
+
+**Pendientes por confirmar:** la unidad del volumen de Forex de A3 y qué cotización del BNA (comprador, vendedor o promedio) es el spot del CEM. `a3.licitaciones()` devuelve todo el calendario del año, no solo los eventos próximos. El último dato del BCRA suele tener 1-2 días de rezago; `compras_divisas` es una proxy del MULC y `repos_1d_monto` son pases entre terceros.
+
+Más detalle de cada fuente en [`docs/`](docs/).
+
+---
+
+## Tests
+
+Viven en `tests/` y corren **sin red**: reemplazan `get_json` / `get_html` / `get_bytes` con `monkeypatch` y usan respuestas guardadas en `tests/fixtures/`.
+
+```bash
+pip install -e . pytest
+pytest
+```
+
+Los fixtures de BCRA, Rava, CEM y A3 son respuestas reales de cada endpoint, capturadas el 27/11/2026 y recortadas a octubre de 2026 (cada JSON lo aclara en su campo `_nota`). Si una fuente cambia de formato, conviene capturar una respuesta nueva y actualizar el fixture.
+
+---
+
+## Licencia
+
+[MIT](LICENSE).
 
 ---
 

@@ -1,0 +1,12 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mercado-ar"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = ["requests", "pandas", "beautifulsoup4", "lxml", "openpyxl"]
+
+[tool.setuptools]
+packages = ["mercado_ar"]

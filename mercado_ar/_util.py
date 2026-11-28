@@ -56,7 +56,7 @@ def fechas_en(texto) -> list[tuple[str, str, str]]:
 
 def fechas_a_guiones(texto) -> str:
     """Escribe todas las fechas del texto como dd-mm-aaaa: '16-6-2023' -> '16-06-2023', '30/10/2026' -> '30-10-2026',
-    '31-05-27' -> '31-05-2027'. tickers.py y aux_tesoro.py parten el nombre por '/', así que una fecha con barras les rompe el parseo."""
+    '31-05-27' -> '31-05-2027'. tickers.py parte el nombre por '/', así que una fecha con barras le rompe el parseo."""
     def reemplazo(m) -> str:
         dia, mes, anio = (m[1] or m[4]), (m[2] or m[5]), (m[3] or m[6])
         anio = int(anio)

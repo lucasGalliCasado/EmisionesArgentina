@@ -1,0 +1,23 @@
+# Entornos y caché de Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ipynb_checkpoints/
+.env
+
+# Editores
+.vscode/
+*.code-workspace
+
+# Archivos personales y de trabajo (no forman parte de la librería)
+_personal/
+*.xlsx
+*.xls
+*.docx
+*.zip
+~$*

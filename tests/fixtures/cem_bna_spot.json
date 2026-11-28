@@ -1,0 +1,18 @@
+{
+ "_nota": "Respuesta real del endpoint, capturada el 2026-11-27 con los parámetros que manda la librería (último dato).",
+ "data": [
+  {
+   "dateTime": "2026-11-27T00:00:00",
+   "spot": "BNA",
+   "price": 1600.5,
+   "representativity": false,
+   "resolution": "d",
+   "normalizedPrice": "1600.5000"
+  }
+ ],
+ "pageSize": 1,
+ "page": 1,
+ "from": null,
+ "to": null,
+ "totalEntries": 1674
+}

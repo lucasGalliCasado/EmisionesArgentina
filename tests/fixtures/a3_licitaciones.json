@@ -1,0 +1,342 @@
+{
+ "_nota": "Respuesta real del endpoint, capturada el 2026-11-27 con los parámetros que manda la librería (recortada a los eventos de octubre 2026).",
+ "timeZone": "UTC",
+ "events": [
+  {
+   "id": -971,
+   "title": "ON ARCOR CLASE 7",
+   "start": "2026-10-01T13:00:00Z",
+   "end": "2026-10-01T19:00:00Z"
+  },
+  {
+   "id": -972,
+   "title": "ON ARCOR CLASE 8",
+   "start": "2026-10-01T13:00:00Z",
+   "end": "2026-10-01T19:00:00Z"
+  },
+  {
+   "id": -975,
+   "title": "FF CREDITECH SERIE VIII",
+   "start": "2026-10-01T13:00:00Z",
+   "end": "2026-10-01T19:00:00Z"
+  },
+  {
+   "id": -915,
+   "title": "ON CENTRAL PUERTO CLASE F",
+   "start": "2026-10-06T13:00:00Z",
+   "end": "2026-10-06T19:00:00Z"
+  },
+  {
+   "id": -962,
+   "title": "ON BAJO IMPACTO ESTABLECIMIENTOS LÁCTEOS SILVIA SERIE I ",
+   "start": "2026-10-06T13:00:00Z",
+   "end": "2026-10-06T19:00:00Z"
+  },
+  {
+   "id": -991,
+   "title": "LETRAS DEL TESORO DE LA PROVINCIA DEL CHUBUT SERIE CXXIII",
+   "start": "2026-10-06T13:00:00Z",
+   "end": "2026-10-06T19:00:00Z"
+  },
+  {
+   "id": -989,
+   "title": "COLOCACIÓN DEPÓSITOS PF UVA P/ CRÉDITOS HIPOTECARIOS",
+   "start": "2026-10-06T14:00:00Z",
+   "end": "2026-10-06T18:00:00Z"
+  },
+  {
+   "id": -970,
+   "title": "ON GPAT COMPAÑÍA FINANCIERA SERIE XXXIX",
+   "start": "2026-10-07T13:00:00Z",
+   "end": "2026-10-07T19:00:00Z"
+  },
+  {
+   "id": -976,
+   "title": "ON BAJO IMPACTO URBANO EXPRESS ARGENTINA SERIE I",
+   "start": "2026-10-08T13:00:00Z",
+   "end": "2026-10-08T19:00:00Z"
+  },
+  {
+   "id": -990,
+   "title": "FF AMFAYS SERIE 53",
+   "start": "2026-10-09T13:00:00Z",
+   "end": "2026-10-09T19:00:00Z"
+  },
+  {
+   "id": -992,
+   "title": "FF MERCADO CRÉDITO LV",
+   "start": "2026-10-13T13:00:00Z",
+   "end": "2026-10-13T19:00:00Z"
+  },
+  {
+   "id": -938,
+   "title": "BONO DEL TESORO NACIONAL EN MONEDA DUAL TAMAR/DÓLAR LINKED CON  VTO. 31/01/2028 (TMVE8) - REAPERTURA",
+   "start": "2026-10-14T13:00:00Z",
+   "end": "2026-10-14T18:00:00Z"
+  },
+  {
+   "id": -980,
+   "title": "BONO DEL TESORO NACIONAL EN PESOS A TASA TAMAR CON VTO. 31/08/2028 (TMG28) - REAPERTURA",
+   "start": "2026-10-14T13:00:00Z",
+   "end": "2026-10-14T18:00:00Z"
+  },
+  {
+   "id": -981,
+   "title": "BONO DEL TESORO NACIONAL EN PESOS DUAL CER / TAMAR CON VTO. 14/12/2029 (TXMD9) - REAPERTURA",
+   "start": "2026-10-14T13:00:00Z",
+   "end": "2026-10-14T18:00:00Z"
+  },
+  {
+   "id": -984,
+   "title": "LETRA DEL TESORO NACIONAL CAPITALIZABLE EN PESOS CON VTO. 29/01/2027 (S29E7) - REAPERTURA",
+   "start": "2026-10-14T13:00:00Z",
+   "end": "2026-10-14T18:00:00Z"
+  },
+  {
+   "id": -993,
+   "title": "ON BAJO IMPACTO PRIGIONI AGRO SERIE II",
+   "start": "2026-10-14T13:00:00Z",
+   "end": "2026-10-14T19:30:00Z"
+  },
+  {
+   "id": -994,
+   "title": "FF MEGABONO CRÉDITO 354",
+   "start": "2026-10-14T13:00:00Z",
+   "end": "2026-10-14T19:00:00Z"
+  },
+  {
+   "id": -995,
+   "title": "ON PLAZA LOGISTICA CLASE 6",
+   "start": "2026-10-15T13:00:00Z",
+   "end": "2026-10-15T19:15:00Z"
+  },
+  {
+   "id": -996,
+   "title": "ON BAJO IMPACTO TARABORELLI PATAGONIA SERIE I",
+   "start": "2026-10-15T13:00:00Z",
+   "end": "2026-10-15T19:00:00Z"
+  },
+  {
+   "id": -925,
+   "title": "LETRAS DE TESORERIA DE LA PROVINCIA DEL CHACO CLASE 12 (REAPERTURA)",
+   "start": "2026-10-15T14:00:00Z",
+   "end": "2026-10-15T19:00:00Z"
+  },
+  {
+   "id": -926,
+   "title": "LETRAS DE TESORERIA DE LA PROVINCIA DEL CHACO CLASE 15 (REAPERTURA)",
+   "start": "2026-10-15T14:00:00Z",
+   "end": "2026-10-15T19:00:00Z"
+  },
+  {
+   "id": -927,
+   "title": "LETRAS DE TESORERIA DE LA PROVINCIA DEL CHACO CLASE 18 (NUEVA)",
+   "start": "2026-10-15T14:00:00Z",
+   "end": "2026-10-15T19:00:00Z"
+  },
+  {
+   "id": -932,
+   "title": "LETRAS DE TESORERIA DE LA PROVINCIA DEL CHACO CLASE 19 (NUEVA)",
+   "start": "2026-10-15T14:00:00Z",
+   "end": "2026-10-15T19:00:00Z"
+  },
+  {
+   "id": -933,
+   "title": "LETRAS DE TESORERIA DE LA PROVINCIA DEL CHACO CLASE 20 (NUEVA)",
+   "start": "2026-10-15T14:00:00Z",
+   "end": "2026-10-15T19:00:00Z"
+  },
+  {
+   "id": -997,
+   "title": "FF MONI MOBILE XIX",
+   "start": "2026-10-19T13:00:00Z",
+   "end": "2026-10-19T19:00:00Z"
+  },
+  {
+   "id": -998,
+   "title": "ON LOMA NEGRA CLASE 7",
+   "start": "2026-10-19T13:00:00Z",
+   "end": "2026-10-19T19:00:00Z"
+  },
+  {
+   "id": -1000,
+   "title": "ON BACS BANCO DE CRÉDITO Y SECURITIZACIÓN CLASE XX",
+   "start": "2026-10-20T13:00:00Z",
+   "end": "2026-10-20T19:00:00Z"
+  },
+  {
+   "id": -1001,
+   "title": "ON BAJO IMPACTO ENDANIK SERIE I",
+   "start": "2026-10-20T13:00:00Z",
+   "end": "2026-10-20T19:30:00Z"
+  },
+  {
+   "id": -699,
+   "title": "TÍTULOS DE DEUDA PÚBLICA DE LA PROVINCIA DE BUENOS AIRES A TASA VARIABLE CON VTO. 23/06/2028 (NUEVO)",
+   "start": "2026-10-20T14:00:00Z",
+   "end": "2026-10-20T19:00:00Z"
+  },
+  {
+   "id": -977,
+   "title": "LETRAS DEL TESORO DE LA PROVINCIA DE BUENOS AIRES EN PESOS A DTO. CON VTO. 19/11/2026 (LBN26) − REAPERTURA ",
+   "start": "2026-10-20T14:00:00Z",
+   "end": "2026-10-20T19:00:00Z"
+  },
+  {
+   "id": -985,
+   "title": "LETRAS DEL TESORO DE LA PROVINCIA DE BUENOS AIRES EN PESOS A DTO. CON VTO. 17/12/2026 − NUEVA",
+   "start": "2026-10-20T14:00:00Z",
+   "end": "2026-10-20T19:00:00Z"
+  },
+  {
+   "id": -986,
+   "title": "LETRAS DEL TESORO DE LA PROVINCIA DE BUENOS AIRES EN PESOS CAPITALIZABLES CON VTO. 21/01/2027 - NUEVA",
+   "start": "2026-10-20T14:00:00Z",
+   "end": "2026-10-20T19:00:00Z"
+  },
+  {
+   "id": -987,
+   "title": "LETRAS DEL TESORO DE LA PROVINCIA DE BUENOS AIRES EN PESOS AJUSTABLES POR CER CON VTO. 18/03/2027 - NUEVA",
+   "start": "2026-10-20T14:00:00Z",
+   "end": "2026-10-20T19:00:00Z"
+  },
+  {
+   "id": -988,
+   "title": "LETRAS DEL TESORO DE LA PROVINCIA DE BUENOS AIRES EN PESOS A CUPÓN DE INTERÉS VARIABLE CON VTO. 22/04/2027",
+   "start": "2026-10-20T14:00:00Z",
+   "end": "2026-10-20T19:00:00Z"
+  },
+  {
+   "id": -936,
+   "title": "CONVERSIÓN LETRA DEL TESORO NACIONAL VINCULADA AL DÓLAR  ESTADOUNIDENSE CERO CUPÓN CON VTO. 30/10/2026 (D30O6) X (D15E7)",
+   "start": "2026-10-20T14:30:00Z",
+   "end": "2026-10-20T18:00:00Z"
+  },
+  {
+   "id": -937,
+   "title": "CONVERSIÓN LETRA DEL TESORO NACIONAL VINCULADA AL DÓLAR  ESTADOUNIDENSE CERO CUPÓN CON VTO. 30/10/2026 (D30O6) X (D30N6)",
+   "start": "2026-10-20T14:30:00Z",
+   "end": "2026-10-20T18:00:00Z"
+  },
+  {
+   "id": -939,
+   "title": "CONVERSIÓN LETRA DEL TESORO NACIONAL VINCULADA AL DÓLAR  ESTADOUNIDENSE CERO CUPÓN CON VTO. 30/10/2026 (D30O6) X (TZV27)",
+   "start": "2026-10-20T14:30:00Z",
+   "end": "2026-10-20T18:00:00Z"
+  },
+  {
+   "id": -1002,
+   "title": "ON YPF SOCIEDAD ANÓNIMA CLASE XLIII ADICIONALES",
+   "start": "2026-10-21T13:00:00Z",
+   "end": "2026-10-21T19:00:00Z"
+  },
+  {
+   "id": -1004,
+   "title": "FF MEDIANO IMPACTO AMPLIADO ALZ AGROCAP SERIE V-FACTURAS ",
+   "start": "2026-10-23T13:00:00Z",
+   "end": "2026-10-23T19:00:00Z"
+  },
+  {
+   "id": -1003,
+   "title": "ON BAJO IMPACTO COLGAS CLASE I",
+   "start": "2026-10-27T13:00:00Z",
+   "end": "2026-10-27T19:15:00Z"
+  },
+  {
+   "id": -1005,
+   "title": "ON TARJETA NARANJA CLASE 68 SERIE I",
+   "start": "2026-10-27T13:00:00Z",
+   "end": "2026-10-27T19:00:00Z"
+  },
+  {
+   "id": -1006,
+   "title": "ON TARJETA NARANJA CLASE 68 SERIE II",
+   "start": "2026-10-27T13:00:00Z",
+   "end": "2026-10-27T19:00:00Z"
+  },
+  {
+   "id": -1017,
+   "title": "FF CUOTAS CENCOSUD SERIE LXII",
+   "start": "2026-10-27T13:00:00Z",
+   "end": "2026-10-27T19:30:00Z"
+  },
+  {
+   "id": -1020,
+   "title": "ON BAJO IMPACTO TRANSPORTES CRUZ DEL SUR SERIE I",
+   "start": "2026-10-27T13:00:00Z",
+   "end": "2026-10-27T19:00:00Z"
+  },
+  {
+   "id": -809,
+   "title": "BONO DEL TESORO NACIONAL EN PESOS A TASA TAMAR CON VTO. 31/08/2027 (TMG27) - REAPERTURA",
+   "start": "2026-10-28T13:00:00Z",
+   "end": "2026-10-28T18:00:00Z"
+  },
+  {
+   "id": -931,
+   "title": "BONO DEL TESORO NACIONAL EN PESOS DUAL CER / TAMAR CON VTO. 15/12/2028 (TXMD8) - REAPERTURA",
+   "start": "2026-10-28T13:00:00Z",
+   "end": "2026-10-28T18:00:00Z"
+  },
+  {
+   "id": -1008,
+   "title": "FF MEDIANO IMPACTO AMPLIADO ASPRO I",
+   "start": "2026-10-28T13:00:00Z",
+   "end": "2026-10-28T19:00:00Z"
+  },
+  {
+   "id": -1010,
+   "title": "LETRA DEL TESORO NACIONAL CAPITALIZABLE EN PESOS CON VTO. 26/02/2027 (S26F7) - NUEVA",
+   "start": "2026-10-28T13:00:00Z",
+   "end": "2026-10-28T18:00:00Z"
+  },
+  {
+   "id": -1011,
+   "title": "BONO DEL TESORO NACIONAL EN PESOS CERO CUPÓN CON AJUSTE POR CER CON VTO. 31/03/2027 (TZXM7) - REAPERTURA",
+   "start": "2026-10-28T13:00:00Z",
+   "end": "2026-10-28T18:00:00Z"
+  },
+  {
+   "id": -1012,
+   "title": "BONO DEL TESORO NACIONAL EN PESOS CERO CUPÓN CON AJUSTE POR CER VTO. 29/10/2027 (TZXO7) - REAPERTURA",
+   "start": "2026-10-28T13:00:00Z",
+   "end": "2026-10-28T18:00:00Z"
+  },
+  {
+   "id": -1013,
+   "title": "LETRA DEL TESORO NACIONAL VINCULADA AL DÓLAR ESTADOUNIDENSE CERO CUPÓN CON VTO. 15/01/2027 (D15E7) - REAPERTURA ",
+   "start": "2026-10-28T13:00:00Z",
+   "end": "2026-10-28T18:00:00Z"
+  },
+  {
+   "id": -1018,
+   "title": "ON GRUPO ST CLASE 17",
+   "start": "2026-10-28T13:00:00Z",
+   "end": "2026-10-28T19:00:00Z"
+  },
+  {
+   "id": -1019,
+   "title": "ON GRUPO ST CLASE 18",
+   "start": "2026-10-28T13:00:00Z",
+   "end": "2026-10-28T19:00:00Z"
+  },
+  {
+   "id": -1021,
+   "title": "ON PAMPA ENERGÍA CLASE 29",
+   "start": "2026-10-28T13:00:00Z",
+   "end": "2026-10-28T19:00:00Z"
+  },
+  {
+   "id": -1009,
+   "title": "ON CNH INDUSTRIAL CAPITAL ARGENTINA CLASE 12",
+   "start": "2026-10-29T13:00:00Z",
+   "end": "2026-10-29T19:00:00Z"
+  },
+  {
+   "id": -1027,
+   "title": "ON BAJO IMPACTO FOR DRINK SERIE I",
+   "start": "2026-10-30T13:00:00Z",
+   "end": "2026-10-30T19:15:00Z"
+  }
+ ]
+}

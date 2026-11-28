@@ -1,0 +1,278 @@
+{
+ "_nota": "Respuesta real del endpoint, capturada el 2026-11-27 con los parámetros que manda la librería (recortada a sep-nov 2026).",
+ "simbolo": "DOLAR MEP",
+ "datos": [
+  {
+   "precio": 1534.44,
+   "maximo": 1538.32,
+   "minimo": 1530.82,
+   "apertura": 1538.32,
+   "fecha": "2026-09-21T00:00:00.000Z",
+   "timestamp": 1789992000
+  },
+  {
+   "precio": 1536.51,
+   "maximo": 1537.9,
+   "minimo": 1532.58,
+   "apertura": 1534.44,
+   "fecha": "2026-09-22T00:00:00.000Z",
+   "timestamp": 1790078400
+  },
+  {
+   "precio": 1541.89,
+   "maximo": 1551.24,
+   "minimo": 1534.75,
+   "apertura": 1536.51,
+   "fecha": "2026-09-23T00:00:00.000Z",
+   "timestamp": 1790164800
+  },
+  {
+   "precio": 1544.35,
+   "maximo": 1544.61,
+   "minimo": 1527.76,
+   "apertura": 1541.89,
+   "fecha": "2026-09-24T00:00:00.000Z",
+   "timestamp": 1790251200
+  },
+  {
+   "precio": 1552.5,
+   "maximo": 1554.28,
+   "minimo": 1541.61,
+   "apertura": 1544.35,
+   "fecha": "2026-09-25T00:00:00.000Z",
+   "timestamp": 1790337600
+  },
+  {
+   "precio": 1555.31,
+   "maximo": 1557.91,
+   "minimo": 1546.68,
+   "apertura": 1552.5,
+   "fecha": "2026-09-28T00:00:00.000Z",
+   "timestamp": 1790596800
+  },
+  {
+   "precio": 1549.36,
+   "maximo": 1555.31,
+   "minimo": 1540.1,
+   "apertura": 1555.31,
+   "fecha": "2026-09-29T00:00:00.000Z",
+   "timestamp": 1790683200
+  },
+  {
+   "precio": 1542.56,
+   "maximo": 1550.71,
+   "minimo": 1540.83,
+   "apertura": 1549.36,
+   "fecha": "2026-09-30T00:00:00.000Z",
+   "timestamp": 1790769600
+  },
+  {
+   "precio": 1552.44,
+   "maximo": 1554.21,
+   "minimo": 1541.7,
+   "apertura": 1542.56,
+   "fecha": "2026-10-01T00:00:00.000Z",
+   "timestamp": 1790856000
+  },
+  {
+   "precio": 1549.26,
+   "maximo": 1554.64,
+   "minimo": 1543.49,
+   "apertura": 1552.44,
+   "fecha": "2026-10-02T00:00:00.000Z",
+   "timestamp": 1790942400
+  },
+  {
+   "precio": 1538.39,
+   "maximo": 1549.26,
+   "minimo": 1535.44,
+   "apertura": 1549.26,
+   "fecha": "2026-10-05T00:00:00.000Z",
+   "timestamp": 1791201600
+  },
+  {
+   "precio": 1541.11,
+   "maximo": 1548.31,
+   "minimo": 1535.07,
+   "apertura": 1538.39,
+   "fecha": "2026-10-06T00:00:00.000Z",
+   "timestamp": 1791288000
+  },
+  {
+   "precio": 1539.01,
+   "maximo": 1546.65,
+   "minimo": 1536.83,
+   "apertura": 1541.11,
+   "fecha": "2026-10-07T00:00:00.000Z",
+   "timestamp": 1791374400
+  },
+  {
+   "precio": 1538.27,
+   "maximo": 1544.79,
+   "minimo": 1526.94,
+   "apertura": 1539.01,
+   "fecha": "2026-10-08T00:00:00.000Z",
+   "timestamp": 1791460800
+  },
+  {
+   "precio": 1539.28,
+   "maximo": 1545.76,
+   "minimo": 1536.93,
+   "apertura": 1538.27,
+   "fecha": "2026-10-09T00:00:00.000Z",
+   "timestamp": 1791547200
+  },
+  {
+   "precio": 1539.28,
+   "maximo": 1539.28,
+   "minimo": 1539.28,
+   "apertura": 1539.28,
+   "fecha": "2026-10-12T00:00:00.000Z",
+   "timestamp": 1791806400
+  },
+  {
+   "precio": 1539.94,
+   "maximo": 1541.96,
+   "minimo": 1535.86,
+   "apertura": 1539.28,
+   "fecha": "2026-10-13T00:00:00.000Z",
+   "timestamp": 1791892800
+  },
+  {
+   "precio": 1534.88,
+   "maximo": 1542.27,
+   "minimo": 1534.88,
+   "apertura": 1539.94,
+   "fecha": "2026-10-14T00:00:00.000Z",
+   "timestamp": 1791979200
+  },
+  {
+   "precio": 1532.15,
+   "maximo": 1541.58,
+   "minimo": 1532.15,
+   "apertura": 1534.88,
+   "fecha": "2026-10-15T00:00:00.000Z",
+   "timestamp": 1792065600
+  },
+  {
+   "precio": 1536.73,
+   "maximo": 1557.48,
+   "minimo": 1532.15,
+   "apertura": 1532.15,
+   "fecha": "2026-10-16T00:00:00.000Z",
+   "timestamp": 1792152000
+  },
+  {
+   "precio": 1540.8,
+   "maximo": 1541.87,
+   "minimo": 1534.23,
+   "apertura": 1536.73,
+   "fecha": "2026-10-19T00:00:00.000Z",
+   "timestamp": 1792411200
+  },
+  {
+   "precio": 1545.68,
+   "maximo": 1546.54,
+   "minimo": 1539.37,
+   "apertura": 1540.8,
+   "fecha": "2026-10-20T00:00:00.000Z",
+   "timestamp": 1792497600
+  },
+  {
+   "precio": 1547.78,
+   "maximo": 1550.88,
+   "minimo": 1544.37,
+   "apertura": 1545.68,
+   "fecha": "2026-10-21T00:00:00.000Z",
+   "timestamp": 1792584000
+  },
+  {
+   "precio": 1549.42,
+   "maximo": 1557.45,
+   "minimo": 1547.78,
+   "apertura": 1547.78,
+   "fecha": "2026-10-22T00:00:00.000Z",
+   "timestamp": 1792670400
+  },
+  {
+   "precio": 1562.27,
+   "maximo": 1563.45,
+   "minimo": 1549.42,
+   "apertura": 1549.42,
+   "fecha": "2026-10-23T00:00:00.000Z",
+   "timestamp": 1792756800
+  },
+  {
+   "precio": 1574.4,
+   "maximo": 1574.56,
+   "minimo": 1560.9,
+   "apertura": 1562.27,
+   "fecha": "2026-10-26T00:00:00.000Z",
+   "timestamp": 1793016000
+  },
+  {
+   "precio": 1563.27,
+   "maximo": 1576.07,
+   "minimo": 1554.95,
+   "apertura": 1574.4,
+   "fecha": "2026-10-27T00:00:00.000Z",
+   "timestamp": 1793102400
+  },
+  {
+   "precio": 1571.14,
+   "maximo": 1571.69,
+   "minimo": 1552.93,
+   "apertura": 1563.27,
+   "fecha": "2026-10-28T00:00:00.000Z",
+   "timestamp": 1793188800
+  },
+  {
+   "precio": 1560.77,
+   "maximo": 1571.14,
+   "minimo": 1560.77,
+   "apertura": 1571.14,
+   "fecha": "2026-10-29T00:00:00.000Z",
+   "timestamp": 1793275200
+  },
+  {
+   "precio": 1573.62,
+   "maximo": 1575.3,
+   "minimo": 1555.45,
+   "apertura": 1560.77,
+   "fecha": "2026-10-30T00:00:00.000Z",
+   "timestamp": 1793361600
+  },
+  {
+   "precio": 1565.25,
+   "maximo": 1576.24,
+   "minimo": 1563.01,
+   "apertura": 1573.62,
+   "fecha": "2026-11-02T00:00:00.000Z",
+   "timestamp": 1793620800
+  },
+  {
+   "precio": 1574.46,
+   "maximo": 1577.03,
+   "minimo": 1558.37,
+   "apertura": 1565.25,
+   "fecha": "2026-11-03T00:00:00.000Z",
+   "timestamp": 1793707200
+  },
+  {
+   "precio": 1584.76,
+   "maximo": 1585.02,
+   "minimo": 1570.81,
+   "apertura": 1574.46,
+   "fecha": "2026-11-04T00:00:00.000Z",
+   "timestamp": 1793793600
+  },
+  {
+   "precio": 1575.68,
+   "maximo": 1602.18,
+   "minimo": 1575.68,
+   "apertura": 1584.76,
+   "fecha": "2026-11-05T00:00:00.000Z",
+   "timestamp": 1793880000
+  }
+ ]
+}

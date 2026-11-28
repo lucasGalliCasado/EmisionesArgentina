@@ -22,8 +22,8 @@ import pandas as pd
 from bs4 import BeautifulSoup
 from . import mecon
 from ._util import get_html, get_bytes, fechas_en, fechas_a_guiones
-from . import aux_tesoro
-from .tickers import ticker as ticker_2020
+from . import tickers
+from .tickers import clave_nombre
 
 # Página del MECON con los links a los Excel de colocaciones
 INDICE = "https://www.argentina.gob.ar/economia/finanzas/deudapublica/colocacionesdedeuda"
@@ -177,7 +177,7 @@ def _vencimiento_en_texto(descripcion) -> date | None:
 
 
 def _ticker_derivado(descripcion) -> str | None:
-    """Ticker armado con las reglas de aux_tesoro a partir de la descripción larga de la noticia, para los
+    """Ticker armado con las reglas de tickers.py a partir de la descripción larga de la noticia, para los
     instrumentos nuevos que la noticia publica sin ticker. None si no hay vencimiento o la regla no alcanza.
     'LETRA DEL TESORO NACIONAL EN PESOS A TASA TAMAR CON VENCIMIENTO 30 DE ABRIL DE 2027' -> 'LETRA/$/tamar/30-04-2027' -> 'M30A7'"""
     venc = _vencimiento_en_texto(descripcion)
@@ -189,11 +189,11 @@ def _ticker_derivado(descripcion) -> str | None:
     cuerpo = texto.split("vencimiento")[0]
     cuerpo = cuerpo.split("tesoro nacional")[-1].replace("/", " ")
 
-    # Tipo, moneda e indexadores con las palabras que espera aux_tesoro ('le...' para letras, 'dual', 'link')
+    # Tipo, moneda e indexadores con las palabras que espera tickers.py ('le...' para letras, 'dual', 'link')
     tipo = "letra" if texto.startswith("letra") else "bono"
     if "dual" in cuerpo:
         tipo += " dual"
-    # Dollar linked: 'vinculado al dólar', o en dólares sin cupón (como en aux_tesoro: los bonos en dólares
+    # Dollar linked: 'vinculado al dólar', o en dólares sin cupón (como en tickers.py: los bonos en dólares
     # 'cero cupón' son dollar linked, TZV27; los hard dollar tienen cupón, AO27 6%)
     if "vinculad" in cuerpo or ("dolares" in cuerpo and "cero cupon" in cuerpo and "%" not in cuerpo):
         cuerpo += " link"
@@ -203,13 +203,13 @@ def _ticker_derivado(descripcion) -> str | None:
         moneda = "$"
 
     nombre = f"{tipo}/{moneda}/{cuerpo}/{venc:%d-%m-%Y}"
-    return aux_tesoro.ticker(f"{venc.day:02d}", MESES[venc.month - 1], str(venc.year), nombre)
+    return tickers.ticker(nombre)
 
 
 def ticker_en_descripcion(descripcion) -> tuple[str | None, str | None]:
     """(ticker, origen) de un instrumento de una noticia. origen es:
       - 'noticia': la noticia trae el ticker ('(S29E7 - reapertura)', '(nuevo - S17L6)', '(OPCIÓN 2 - TZXM8 - nuevo)');
-      - 'derivado': la noticia no lo trae ('(nueva)') y se arma con las reglas de aux_tesoro (ver _ticker_derivado);
+      - 'derivado': la noticia no lo trae ('(nueva)') y se arma con las reglas de tickers.py (ver _ticker_derivado);
       - None: no se pudo determinar (ticker None)."""
     texto = str(descripcion)
 
@@ -599,45 +599,10 @@ def es_encabezado(celda) -> bool:
     return texto.startswith("nombre del instrumento") or texto == "instrumento"
 
 
-def clave_nombre(nombre) -> str | None:
-    """Nombre de un instrumento -> clave canónica para reconocer que dos textos son el mismo instrumento.
-    Ignora mayúsculas, tildes, espacios de más, la marca de reapertura '( R )', los '***' y el formato de la fecha:
-    'LECER/$/CER/16-6-2023' y 'LECER /$/CER/16-06-2023 ( R )' dan la misma clave. None si no es texto."""
-    if not isinstance(nombre, str):
-        return None
-    t = _norm(nombre)                                    # minúsculas, sin tildes, espacios colapsados
-    t = re.sub(r"\(\s*r\s*\)", " ", t)                   # '( R )', '(R)', '( R)'
-    t = t.replace("*", "")
-    t = fechas_a_guiones(t)
-    t = re.sub(r"\s*/\s*", "/", t)                       # 'LETRA /$BADLAR' == 'LETRA/$BADLAR'
-    return re.sub(r"\s+", " ", t).strip().upper()
-
-
 def ticker_de(nombre, ley=None, anio_archivo=None) -> str | None:
-    """Nombre del instrumento -> ticker (None si no hay regla).
-    - Excel 2020 (nombres largos, 'BONO REP. ARGENTINA USD STEP UP 2030'): reglas de tickers.py, que usan la ley.
-    - Resto de los años (formato 'TIPO/moneda/.../dd-mm-aaaa'): reglas de aux_tesoro.py.
-    """
-    # Fechas siempre como dd-mm-aaaa (los Excel mezclan '16-6-2023', '30/10/2026', '31-05-27')
-    nombre = fechas_a_guiones(nombre)
-
-    # Instrumentos que no cotizan: devuelven una etiqueta ("Sin ticker/Resolución XX") en lugar de un ticker
-    if clave_nombre(nombre).lower() in aux_tesoro.SIN_TICKER:
-        return aux_tesoro.SIN_TICKER[clave_nombre(nombre).lower()]
-
-    # 2020 es un caso especial; también usamos tickers.py si el nombre no tiene el formato con barras
-    if anio_archivo == 2020 or "/" not in nombre:
-        return ticker_2020(nombre, ley)
-
-    # Vencimiento: la última fecha del nombre
-    fechas = fechas_en(nombre)
-    if not fechas:
-        return None
-    dia, mes, anio = fechas[-1]
-    if not 1 <= int(mes) <= 12:
-        return None
-    # aux_tesoro espera el mes escrito ('julio') y el año con 4 dígitos
-    return aux_tesoro.ticker(dia, MESES[int(mes) - 1], str(_anio4(anio)), nombre)
+    """Nombre del instrumento -> ticker, o None si no tiene (el motivo lo da tickers.motivo_sin_ticker).
+    Equivale a tickers.ticker(nombre, ley); anio_archivo se mantiene por compatibilidad y no se usa."""
+    return tickers.ticker(nombre, ley)
 
 
 def sin_estilos_con_nombre(contenido) -> bytes:
@@ -785,6 +750,7 @@ def leer_colocaciones(contenido, anio_archivo=None) -> pd.DataFrame:
                     "tipo_hoja": tipo_hoja,
                     "instrumento": nombre.strip(),
                     "ticker": ticker,
+                    "motivo_sin_ticker": tickers.motivo_sin_ticker(nombre, ley),
                     "vencimiento": vencimiento,
                     "fecha_colocacion": _fecha(valor(fila_cruda, c_fc)),
                     "vn_mm": vn,
@@ -892,10 +858,22 @@ def _con_claves(col) -> pd.DataFrame:
         col = col.assign(ticker=col["ticker"].where(~col["ticker"].isin(ambiguos)),
                          baja_ticker=col["baja_ticker"].where(~col["baja_ticker"].isin(ambiguos)))
 
-    # Clave de cada operación: el ticker, o el nombre canónico si no tiene ticker
-    clave = col["ticker"].fillna(col["instrumento"].map(clave_nombre))
+    # Motivo de los que quedan sin ticker (solo donde ticker es None): el de tickers.py, o 'Ticker ambiguo' si se anuló arriba
+    if "motivo_sin_ticker" in col:
+        motivo = col["motivo_sin_ticker"]
+    else:
+        motivo = col["instrumento"].map(tickers.motivo_sin_ticker)
+    if ambiguos:
+        motivo = motivo.where(motivo.notna() | col["ticker"].notna(), "Ticker ambiguo (junta vencimientos distintos)")
+    col = col.assign(motivo_sin_ticker=motivo.where(col["ticker"].isna()))
+
+    # Clave de cada operación: el ticker; si no tiene, la del grupo sin ticker (junta las grafías de un mismo bono que no
+    # cotiza, ver tickers.SIN_TICKER); si no, el nombre canónico
+    clave = (col["ticker"].fillna(col["instrumento"].map(tickers.grupo_sin_ticker))
+             .fillna(col["instrumento"].map(clave_nombre)))
     # Lo mismo para el instrumento dado de baja
-    clave_baja = col["baja_ticker"].fillna(col["baja_instrumento"].map(clave_nombre))
+    clave_baja = (col["baja_ticker"].fillna(col["baja_instrumento"].map(tickers.grupo_sin_ticker))
+                  .fillna(col["baja_instrumento"].map(clave_nombre)))
     return col.assign(clave=clave, clave_baja=clave_baja)
 
 
@@ -974,6 +952,7 @@ def circulacion_excel(col, fecha=None) -> pd.DataFrame:
         moneda_origen=("moneda_origen", "last"),
         amortiza_al_vencimiento=("amortizacion", amortiza_integra),
         ticker=("ticker", "last"),
+        motivo_sin_ticker=("motivo_sin_ticker", "last"),
     )
     out = out.join(meta)
 
@@ -1022,7 +1001,8 @@ def instrumentos_sin_ticker(anios=None) -> pd.DataFrame:
     nombre = sin["instrumento"].where(sin["instrumento"].notna(), sin["clave"])
     sin["instrumento"] = nombre.fillna("(sin nombre)")
 
-    cols = ["instrumento", "vencimiento", "moneda_origen", "emitido_mm", "otras_mm", "bajas_mm", "circulacion_excel_mm"]
+    cols = ["instrumento", "motivo_sin_ticker", "vencimiento", "moneda_origen", "emitido_mm", "otras_mm", "bajas_mm",
+            "circulacion_excel_mm"]
     return sin[cols].sort_values("vencimiento").reset_index(drop=True)
 
 
@@ -1051,7 +1031,7 @@ def circulacion_por_ticker(ticker=None, anios=None, fecha=None, vencimiento_desd
     circulacion_por_ticker()                             -> una fila por instrumento
     vencimiento_desde: solo se devuelven los instrumentos que vencen ese día o después (por defecto 01-01-2025;
     None para todos). Los que no tienen vencimiento conocido se mantienen.
-    Columnas: ticker, instrumento, vencimiento, estado, moneda_origen, emitido_mm, otras_mm, bajas_mm, posterior_mm,
+    Columnas: ticker, motivo_sin_ticker (por qué no tiene ticker, ver tickers.motivo_sin_ticker), instrumento, vencimiento, estado, moneda_origen, emitido_mm, otras_mm, bajas_mm, posterior_mm,
     circulacion_calculada_mm, amortiza_al_vencimiento, corte_excel, circulacion_informada_mm, fecha_informada (lo publicado por el Ministerio, de control),
     fuente ('excel'; o 'noticias' para un instrumento emitido después del corte del Excel, que todavía no figura en él:
     sus datos salen de las noticias, emitido_mm es 0, toda su circulación está en posterior_mm y amortiza_al_vencimiento
@@ -1125,7 +1105,7 @@ def circulacion_por_ticker(ticker=None, anios=None, fecha=None, vencimiento_desd
     # Agregamos lo informado por el Ministerio, de control
     out = out.merge(ultimo, how="left", on="ticker")
 
-    cols = ["ticker", "instrumento", "vencimiento", "estado", "moneda_origen", "emitido_mm", "otras_mm", "bajas_mm",
+    cols = ["ticker", "motivo_sin_ticker", "instrumento", "vencimiento", "estado", "moneda_origen", "emitido_mm", "otras_mm", "bajas_mm",
             "posterior_mm", "circulacion_calculada_mm", "amortiza_al_vencimiento", "corte_excel", "circulacion_informada_mm",
             "fecha_informada", "fuente"]
     resultado = out[cols].sort_values("vencimiento").reset_index(drop=True)
